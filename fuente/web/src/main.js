@@ -1745,22 +1745,22 @@ function hojaMatricula(eid) {
   const e = est(eid), g = grupo(e.grupo_id), ac = acudDe(eid);
   const ce = (contEst[eid] || []).filter(c => c.activo !== false);
   return `<section class="doc compacta">${docHead('Hoja de matrícula', `Año lectivo ${S.k.anio}<br>Folio ${e.folio} · Matrícula ${esc(e.matricula || '')}`)}
-  ${fotoDoc(eid)}<h3 style="color:#0B4F8A;margin:0 0 6px">Datos del estudiante</h3>
+  ${fotoDoc(eid)}<h3 style="color:#0B508B;margin:0 0 6px">Datos del estudiante</h3>
   <div class="dgrid">${dato('Apellidos', e.apellidos)}${dato('Nombres', e.nombres)}${dato('Documento', `${e.tipo_doc} ${e.doc}`)}
     ${dato('Lugar de expedición', e.lugar_expedicion)}${dato('Fecha de nacimiento', fmtF(e.fnac))}${dato('Lugar de nacimiento', e.lugar_nacimiento)}
     ${dato('Sexo', e.sexo)}${dato('País de origen', e.pais_origen)}${dato('Grupo étnico', e.etnia)}
     ${dato('Dirección', e.direccion)}${dato('Barrio', e.barrio)}${dato('Municipio', e.municipio)}
     ${dato('Zona', e.zona)}${dato('Estrato', e.estrato)}${dato('Teléfono', e.telefono)}
     ${dato('Correo', e.email)}${dato('Víctima del conflicto', e.victima_conflicto ? 'Sí' : 'No')}${dato('SISBÉN', e.sisben)}</div>
-  <h3 style="color:#0B4F8A;margin:8px 0 6px">Salud e inclusión</h3>
+  <h3 style="color:#0B508B;margin:8px 0 6px">Salud e inclusión</h3>
   <div class="dgrid">${dato('EPS', e.eps)}${dato('RH', e.rh)}${dato('Discapacidad', e.discapacidad)}${dato('Capacidades excepcionales', e.capacidades_excepcionales)}${dato('Requiere PIAR', e.piar ? 'Sí' : 'No')}</div>
   <div class="dobs"><span>Condición especial</span><p>${esc(e.condicion_especial || 'Ninguna registrada.')}</p></div>
   <div class="dobs"><span>Recomendaciones médicas especiales</span><p>${esc(e.recomendaciones_medicas || 'Ninguna registrada.')}</p></div>
-  <h3 style="color:#0B4F8A;margin:12px 0 6px">Matrícula</h3>
+  <h3 style="color:#0B508B;margin:12px 0 6px">Matrícula</h3>
   <div class="dgrid">${dato('Curso', g?.nombre)}${dato('Jornada', e.jornada)}${dato('Situación', e.situacion)}${dato('Fecha de matrícula', fmtF(e.fecha_matricula))}${dato('Institución de procedencia', e.institucion_procedencia)}${dato('Estado', e.estado + (e.fecha_retiro ? ` (${fmtF(e.fecha_retiro)})` : ''))}</div>
-  <h3 style="color:#0B4F8A;margin:8px 0 6px">Acudientes</h3>
+  <h3 style="color:#0B508B;margin:8px 0 6px">Acudientes</h3>
   ${ac.length ? `<table><thead><tr><th>Parentesco</th><th>Nombre</th><th>Documento</th><th>Teléfono</th><th>Correo</th><th>Dirección</th><th>Ocupación</th></tr></thead><tbody>${ac.map(a => `<tr><td>${esc(a.parentesco)}${a.responsable_pago ? ' (resp. pagos)' : ''}</td><td>${esc(a.nombres)}</td><td>${esc(a.tipo_doc || '')} ${esc(a.doc || '')}</td><td>${esc(a.telefono || '')}</td><td>${esc(a.email || '')}</td><td>${esc(a.direccion || '')}</td><td>${esc(a.ocupacion || '')}</td></tr>`).join('')}</tbody></table>` : '<p>Sin acudientes registrados.</p>'}
-  ${ce.length ? `<h3 style="color:#0B4F8A;margin:8px 0 6px">Contactos registrados por la familia</h3>
+  ${ce.length ? `<h3 style="color:#0B508B;margin:8px 0 6px">Contactos registrados por la familia</h3>
   <table><thead><tr><th>Tipo</th><th>Nombre</th><th>Parentesco</th><th>Teléfono</th><th>Documento</th></tr></thead><tbody>${ce.map(c => `<tr><td>${c.tipo === 'emergencia' ? 'Emergencia' : 'Autorizado(a) para recoger'}</td><td>${esc(c.nombre)}</td><td>${esc(c.parentesco || '')}</td><td>${esc(c.telefono || '')}</td><td>${esc(c.doc || '')}</td></tr>`).join('')}</tbody></table>` : ''}
   <div class="dobs"><span>Autorización de tratamiento de datos personales</span><p>${esc(textoAutorizacion(e, ac))}</p>
     <p style="margin-top:6px">Tratamiento de datos: <strong>${e.autoriza_datos ? 'Autorizado' : 'No autorizado'}</strong> · Uso de imagen: <strong>${e.autoriza_imagen ? 'Autorizado' : 'No autorizado'}</strong>${e.autoriza_fecha ? ` · Fecha: ${fmtF(e.autoriza_fecha)}` : ''}</p></div>
@@ -2877,9 +2877,9 @@ function piarHTML(eid) {
   return `<section class="doc">${docHead('Plan Individual de Ajustes Razonables', `PIAR, Decreto 1421 de 2017<br>Año ${S.k.anio}`)}
   <div class="dgrid">${dato('Estudiante', nom(e))}${dato('Documento', `${e.tipo_doc} ${e.doc}`)}${dato('Grado', g?.nombre)}${dato('Fecha de elaboración', fmtF(p.fecha))}${dato('Elaborado por', p.elabora)}${dato('Acta de acuerdo', p.acta ? 'Firmada' : 'Pendiente')}</div>
   ${blk('Condición', e.condicion_especial)}${blk('Fortalezas', p.fortalezas)}${blk('Intereses', p.intereses)}${blk('Barreras para el aprendizaje y la participación', p.barreras)}
-  <h3 style="margin-top:14px;color:#0B4F8A">Ajustes razonables</h3><table><thead><tr><th>Área</th><th>Ajustes</th></tr></thead><tbody>${(g ? asigsDe(g) : []).filter(a => (p.ajustes || {})[a.id]).map(a => `<tr><td>${esc(a.nombre)}</td><td>${esc(p.ajustes[a.id])}</td></tr>`).join('') || '<tr><td colspan="2">Sin ajustes registrados.</td></tr>'}</tbody></table>
+  <h3 style="margin-top:14px;color:#0B508B">Ajustes razonables</h3><table><thead><tr><th>Área</th><th>Ajustes</th></tr></thead><tbody>${(g ? asigsDe(g) : []).filter(a => (p.ajustes || {})[a.id]).map(a => `<tr><td>${esc(a.nombre)}</td><td>${esc(p.ajustes[a.id])}</td></tr>`).join('') || '<tr><td colspan="2">Sin ajustes registrados.</td></tr>'}</tbody></table>
   ${blk('Apoyos requeridos', p.apoyos)}${blk('Compromisos de la familia', p.familia)}
-  <h3 style="margin-top:14px;color:#0B4F8A">Seguimiento</h3><table><tbody>${periodos().map(x => `<tr><td>Periodo ${x.n}</td><td>${esc((p.seguimiento || {})[x.n] || '—')}</td></tr>`).join('')}</tbody></table>
+  <h3 style="margin-top:14px;color:#0B508B">Seguimiento</h3><table><tbody>${periodos().map(x => `<tr><td>Periodo ${x.n}</td><td>${esc((p.seguimiento || {})[x.n] || '—')}</td></tr>`).join('')}</tbody></table>
   ${firmas(['Rector(a)', S.k.rector_nombre], ['Docente', ''], ['Acudiente', acudDe(eid)[0]?.nombres || e.acudiente_nombre || ''])}</section>`;
 }
 
@@ -5122,7 +5122,7 @@ function vCampusStaff() {
 }
 async function campusTab(k) { sel.ctab = k; $('#view').innerHTML = '<div class="loading">Cargando…</div>'; await guard(cargarCampusStaff); render(); }
 // Revisión 20 oct (como Moodle): cada curso con imagen, descripción y fechas; tarjetas para el estudiante
-const COLORES_CURSO = ['#0B4F8A', '#14A38B', '#8E44AD', '#D35400', '#C0392B', '#16A085', '#2C3E50', '#B7950B', '#1F8A4C', '#6C3483'];
+const COLORES_CURSO = ['#0B508B', '#1866B0', '#8E44AD', '#D35400', '#C0392B', '#16A085', '#2C3E50', '#B7950B', '#1F8A4C', '#6C3483'];
 const colorCurso = id => COLORES_CURSO[[...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORES_CURSO.length];
 function portadaCurso(a, c, chica) {
   return c?.imagen ? `<img class="curso-img${chica ? ' chica' : ''}" src="${c.imagen}" alt="">` : `<div class="curso-img${chica ? ' chica' : ''} sin" style="background:${colorCurso(a.id)}"><span>${esc(a.nombre.split(' ').filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join('').toUpperCase() || a.nombre[0])}</span></div>`;
@@ -6967,7 +6967,7 @@ async function sellar(html, tipo, eid, anio, titulo, extra = {}) {
   try {
     const c = await q(db.rpc('emitir_documento', { p_colegio: ctx.colegio_id, p_est: eid || null, p_tipo: tipo, p_anio: anio || null, p_titulo: titulo, p_resumen: resumen }));
     const url = `${location.origin}/?verificar=${c}`;
-    let qr = ''; try { qr = qrSvg(url, { ecc: 'M', escala: 2, margen: 2, color: '#0B4F8A' }); } catch {}
+    let qr = ''; try { qr = qrSvg(url, { ecc: 'M', escala: 2, margen: 2, color: '#0B508B' }); } catch {}
     const blk = `<div class="verif">${qr ? `<span class="verif-qr">${qr}</span>` : ''}<span><strong>Código de verificación: ${esc(c)}</strong><br>Escanee el código o entre a ${esc(location.origin.replace(/^https?:\/\//, ''))}/?verificar=${esc(c)}</span></div>`;
     return html.replace(/<\/section>/, blk + '</section>');
   } catch (err) { console.warn(err); toast('No se pudo emitir el documento: ' + msg(err)); return null; }   // v0.31: sin código de verificación no se entrega
