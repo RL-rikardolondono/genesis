@@ -31,6 +31,8 @@ const primero = t => { const w = String(t || '').trim().split(/\s+/)[0] || ''; r
 const nf = n => Number.isFinite(+n) ? (+n).toLocaleString('es-CO') : n;
 const pl = (n, a, b) => `${Number.isFinite(+n) && n !== '' ? (+n).toLocaleString('es-CO') : n} ${+n === 1 ? a : b}`; // lo usan atributos onclick/onsubmit escritos en el HTML (p. ej. «Verificar» de la entrada)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// ECC: solo imágenes en data:image/... o https://, siempre escapadas (evita código escondido en fotos y comprobantes)
+const imgSrc = u => esc(/^data:image\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+$/i.test(u || '') || /^(https:\/\/|blob:)[^\s"'<>]+$/.test(u || '') ? u : '');
 const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 // v0.29: si llega fecha y hora (timestamptz), se toma el día en Colombia (antes un registro de las 11 p. m. salía con el día siguiente)
 const fmtF = f => { if (!f) return ''; let t = String(f); if (t.length > 10 && /([zZ]|[+-]\d{2}(:?\d{2})?)$/.test(t)) { const d0 = new Date(t); if (!isNaN(d0)) t = new Date(d0.getTime() - 5 * 3600e3).toISOString(); } const [y, m, d] = t.slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
@@ -208,6 +210,15 @@ async function all(make) { // lee todas las filas en bloques de 1000
   const out = []; for (let i = 0; ; i += 1000) { const d = await q(make().range(i, i + 999)); out.push(...d); if (d.length < 1000) return out; }
 }
 const chunks = (a, n) => { const r = []; for (let i = 0; i < a.length; i += n) r.push(a.slice(i, i + n)); return r; };
+// ECC (8 dic 2026): lecturas opcionales. Si fallan, la pantalla sigue pero se AVISA que los datos pueden estar incompletos
+let opcAviso = 0;
+async function opc(p, que, def = []) {
+  try { return await p; } catch (e) {
+    console.error('No se pudo cargar', que, e);
+    if (Date.now() - opcAviso > 8000) { opcAviso = Date.now(); setTimeout(() => toast(`No se pudo cargar ${que}. Los datos en pantalla pueden estar incompletos: recargue la página (F5).`), 300); }
+    return def;
+  }
+}
 async function guard(fn, okMsg) { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { if (!['P0001', '23514', '23505', '42501'].includes(e?.code)) console.error(e); /* v0.30: los avisos de validación ya se muestran en español; no van a la consola */ if (demoVieja()) { renovarDemo(); return undefined; } toast(msg(e)); return undefined; } }
 
 /* =====================================================================
@@ -340,7 +351,7 @@ function perdidas(eid) { const g = grupo(est(eid).grupo_id); if (!g || g.nivel =
 // lo reservado (permisos, firma, llave de Bold, código de admisiones, plan y fechas de pago) llega por colegio_privado según el cargo
 const COLS_K = 'id,nombre,nit,dane,resolucion,ciudad,direccion,telefono,rector_nombre,secretaria_nombre,anio,periodo_actual,max_perdidas,periodos,escala,activo,creado_en,web,lema,logo,dia_limite_pago,politica_datos,asistencia_por_clase,demo,restringir_morosos,pago_efectivo,pago_efectivo_texto,pago_llave,pago_llave_valor,pago_llave_titular,pago_bold,pago_bold_url,red_facebook,red_instagram,red_youtube,red_tiktok,tienda_activa,tienda_texto,atencion,campus_activo,campus_grados,gemas_activas,pago_bold_auto,cierre_inactividad,horario_cfg,doc_precios,contrato_cfg,periodos_ciclos,periodo_actual_ciclos,admisiones_abiertas,admision_anio,admision_grados,admision_texto,matricula_linea,matricula_anio,matricula_hasta,grados_cfg,restringir_estudiante';
 async function leerColegio(id) {
-  const [k, pr] = await Promise.all([q(db.from('colegios').select(COLS_K).eq('id', id).single()), q(db.rpc('colegio_privado', { p_colegio: id })).catch(() => ({}))]);
+  const [k, pr] = await Promise.all([q(db.from('colegios').select(COLS_K).eq('id', id).single()), opc(q(db.rpc('colegio_privado', { p_colegio: id })), 'la configuración reservada del colegio', {})]);
   return { ...k, ...(pr || {}) };
 }
 async function cargarColegio(intento = 0) {
@@ -364,11 +375,11 @@ async function cargarColegio(intento = 0) {
   // (la pantalla quedaba "sin estudiantes" hasta recargar). Si el conteo del colegio dice que hay activos
   // y este perfil debe verlos, se vuelve a pedir la lista antes de mostrar nada.
   if (k && !ests.length && (isDir() || vePagos()) && intento < 4) {
-    const r = await q(db.rpc('estado_colegio', { p_colegio: c })).catch(() => null);
+    const r = await q(db.rpc('estado_colegio', { p_colegio: c })).catch(() => ({ activos: 1 }));   // ECC: si no se puede confirmar, se reintenta
     if (+r?.activos > 0) { console.warn('Estudiantes vacíos con', r.activos, 'activos: se reintenta', intento + 1); await new Promise(r2 => setTimeout(r2, 900 * (intento + 1))); return cargarColegio(intento + 1); }
   }
   if (k && !ests.length && (isDir() || vePagos()) && intento >= 4) {
-    const r = await q(db.rpc('estado_colegio', { p_colegio: c })).catch(() => null);
+    const r = await q(db.rpc('estado_colegio', { p_colegio: c })).catch(() => ({ activos: 1 }));
     if (+r?.activos > 0) throw new Error('No se pudo cargar la lista de estudiantes. Recargue la página (tecla F5) o intente de nuevo en unos segundos.');
   }
   Object.assign(S, { k, grupos, asigs, ests, diaCarga: hoy() });
@@ -395,15 +406,15 @@ async function cargarGrupo(gid, force) {
     as.forEach(a => S.asis[`${a.fecha}|${a.estudiante_id}`] = a.estado);
     os.forEach(o => S.obs[`${o.estudiante_id}|${o.periodo}`] = o.texto);
     const [na, rc, ac] = await Promise.all([
-      all(() => db.from('notas_act').select('actividad_id,estudiante_id,valor').in('estudiante_id', part).order('actividad_id').order('estudiante_id')).catch(() => []),
-      all(() => db.from('recuperaciones').select('*').eq('anio', S.k.anio).in('estudiante_id', part).order('estudiante_id').order('asignatura_id').order('periodo')).catch(() => []),
-      porClase() ? all(() => db.from('asistencia_clase').select('estudiante_id,asignatura_id,fecha,estado').gte('fecha', `${S.k.anio}-01-01`).lte('fecha', `${S.k.anio}-12-31`).in('estudiante_id', part).order('estudiante_id').order('fecha').order('asignatura_id')).catch(() => []) : [],
+      all(() => db.from('notas_act').select('actividad_id,estudiante_id,valor').in('estudiante_id', part).order('actividad_id').order('estudiante_id')),
+      all(() => db.from('recuperaciones').select('*').eq('anio', S.k.anio).in('estudiante_id', part).order('estudiante_id').order('asignatura_id').order('periodo')),
+      porClase() ? all(() => db.from('asistencia_clase').select('estudiante_id,asignatura_id,fecha,estado').gte('fecha', `${S.k.anio}-01-01`).lte('fecha', `${S.k.anio}-12-31`).in('estudiante_id', part).order('estudiante_id').order('fecha').order('asignatura_id')) : [],
     ]);
     na.forEach(n => S.nact[`${n.actividad_id}|${n.estudiante_id}`] = +n.valor);
     rc.forEach(r => S.rec[`${r.estudiante_id}|${r.asignatura_id}|${r.periodo}`] = r);
     ac.forEach(a => S.asisC[`${a.fecha}|${a.estudiante_id}|${a.asignatura_id}`] = a.estado);
   }
-  const acts = await all(() => db.from('actividades').select('*').eq('grupo_id', gid).eq('anio', S.k.anio).order('orden').order('creado_en')).catch(() => []);
+  const acts = await all(() => db.from('actividades').select('*').eq('grupo_id', gid).eq('anio', S.k.anio).order('orden').order('creado_en'));   // ECC: sin respaldo vacío (borraría calificaciones al recalcular)
   S.acts = S.acts.filter(x => x.grupo_id !== gid).concat(acts);
   const lg = await all(() => db.from('logros').select('asignatura_id,periodo,texto,actualizado_nombre,actualizado_en').eq('grupo_id', gid).eq('anio', S.k.anio).order('asignatura_id').order('periodo'));
   S.logrosQ ||= {};
@@ -749,7 +760,7 @@ function renderSide() {
   } else {
     $('#ctxBox').innerHTML = ctxs.length > 1
       ? `<label class="role"><span class="muted" style="font-size:.85rem">Colegio y perfil</span><select class="ctx" onchange="entrarContexto(this.value)">${ctxs.map(m => opt(m.id, ctxLabel(m), ctx.id)).join('')}</select></label>`
-      : `<div class="who">${S?.k?.logo ? `<img src="${S.k.logo}" alt="" style="max-height:48px;max-width:120px;display:block;margin-bottom:6px">` : ''}<strong>${esc(ctx.colegios.nombre)}</strong><br><span class="rol-chip rol-${ctx.rol}">${ROL_TXT[ctx.rol]}</span> ${esc(ctx.nombre || '')}</div>`;
+      : `<div class="who">${S?.k?.logo ? `<img src="${imgSrc(S.k.logo)}" alt="" style="max-height:48px;max-width:120px;display:block;margin-bottom:6px">` : ''}<strong>${esc(ctx.colegios.nombre)}</strong><br><span class="rol-chip rol-${ctx.rol}">${ROL_TXT[ctx.rol]}</span> ${esc(ctx.nombre || '')}</div>`;
     $('#ctxBox').insertAdjacentHTML('beforeend', `<div class="who-acc"><button class="linkbtn" type="button" onclick="verManuales()">📘 Manual</button> · <button class="linkbtn" type="button" onclick="formAvisos()">🔔 Avisos</button></div>`);
     side.innerHTML = menuHTML();
   }
@@ -1571,6 +1582,7 @@ async function setNotaAct(aid, eid, el) {
   marcarGuardada(eid);
 }
 async function recalcularPeriodo() {
+  if (!S.loadedG.has(sel.g)) throw new Error('No se cargaron completas las calificaciones de este curso. Recargue la página e intente de nuevo');   // ECC
   const acts = actsDe(sel.g, sel.a, sel.p);
   for (const e of estsDe(sel.g)) { const fin = acts.length ? calcActs(e.id, acts) : notaRaw(e.id, sel.a, sel.p); if (fin !== notaRaw(e.id, sel.a, sel.p)) await guardarNota(e.id, fin); }
 }
@@ -1725,15 +1737,15 @@ async function setAsis(eid, v) {
    ===================================================================== */
 function docHead(t, sub) {
   const k = S.k;
-  return `<header class="dh"><div style="display:flex;gap:12px;align-items:flex-start">${k.logo ? `<img src="${k.logo}" alt="" style="max-height:70px;max-width:90px">` : ''}<div><div class="dh-inst">${esc(k.nombre)}</div><div class="dh-meta">${[esc(k.resolucion || ''), [k.dane ? `Código DANE ${esc(k.dane)}` : '', k.nit ? `NIT ${esc(k.nit)}` : ''].filter(Boolean).join(', '), esc([k.direccion, k.ciudad].filter(Boolean).join(', '))].filter(Boolean).join('<br>')}${k.telefono ? ` · Tel. ${esc(k.telefono)}` : ''}${k.web ? `<br>${esc(k.web)}` : ''}${k.lema ? `<br><em>${esc(k.lema)}</em>` : ''}</div></div></div><div class="dh-t"><strong>${t}</strong><br>${sub || ''}</div></header>`;
+  return `<header class="dh"><div style="display:flex;gap:12px;align-items:flex-start">${k.logo ? `<img src="${imgSrc(k.logo)}" alt="" style="max-height:70px;max-width:90px">` : ''}<div><div class="dh-inst">${esc(k.nombre)}</div><div class="dh-meta">${[esc(k.resolucion || ''), [k.dane ? `Código DANE ${esc(k.dane)}` : '', k.nit ? `NIT ${esc(k.nit)}` : ''].filter(Boolean).join(', '), esc([k.direccion, k.ciudad].filter(Boolean).join(', '))].filter(Boolean).join('<br>')}${k.telefono ? ` · Tel. ${esc(k.telefono)}` : ''}${k.web ? `<br>${esc(k.web)}` : ''}${k.lema ? `<br><em>${esc(k.lema)}</em>` : ''}</div></div></div><div class="dh-t"><strong>${t}</strong><br>${sub || ''}</div></header>`;
 }
-const firmas = (...f) => `<div class="firmas">${f.map(([c, n]) => `<div>${/^Rector/.test(c) && S.k?.firma_rector ? `<img class="firma-img" src="${S.k.firma_rector}" alt="Firma">` : ''}<span class="firma-l">${esc(n || '')}<br>${c}</span></div>`).join('')}</div>`;
+const firmas = (...f) => `<div class="firmas">${f.map(([c, n]) => `<div>${/^Rector/.test(c) && S.k?.firma_rector ? `<img class="firma-img" src="${imgSrc(S.k.firma_rector)}" alt="Firma">` : ''}<span class="firma-l">${esc(n || '')}<br>${c}</span></div>`).join('')}</div>`;
 const dato = (l, v) => `<div><span>${l}</span>${esc(v ?? '') || '—'}</div>`;
 const fechaLarga = f => { const d = new Date((f || hoy()) + 'T12:00:00'); return d.toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }); };
 
 // Foto del estudiante y contactos registrados por la familia, para los documentos del colegio
 let contEst = {};
-const fotoDoc = eid => fotoEst[eid] ? `<img class="dfoto" src="${fotoEst[eid]}" alt="Foto">` : '';
+const fotoDoc = eid => fotoEst[eid] ? `<img class="dfoto" src="${imgSrc(fotoEst[eid])}" alt="Foto">` : '';
 async function prepDocsEst(ids, conContactos) {
   await cargarFotoEst(ids);
   if (!conContactos) return;
@@ -1959,14 +1971,14 @@ function paramInst() {
       ${r ? '<div class="toolbar guardar-fijo"><button class="btn" type="button" onclick="guardarInst()">Guardar datos</button></div>' : ''}</div>
     <div class="panel"><h2>Logo institucional</h2>
       <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
-        <div style="width:120px;height:120px;border:1px dashed var(--line);border-radius:8px;display:grid;place-items:center;background:#fff">${k.logo ? `<img src="${k.logo}" alt="Logo" style="max-width:110px;max-height:110px">` : '<span class="muted" style="font-size:.85rem">Sin logo</span>'}</div>
+        <div style="width:120px;height:120px;border:1px dashed var(--line);border-radius:8px;display:grid;place-items:center;background:#fff">${k.logo ? `<img src="${imgSrc(k.logo)}" alt="Logo" style="max-width:110px;max-height:110px">` : '<span class="muted" style="font-size:.85rem">Sin logo</span>'}</div>
         ${r ? `<div><p class="muted" style="margin:0 0 8px">Imagen PNG o JPG. Aparece en boletines, constancias y hojas de matrícula.</p>
         <label class="btn ghost" style="display:inline-block">Subir logo<input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="subirLogo(this)"></label>
         ${k.logo ? '<button class="btn ghost" type="button" onclick="quitarLogo()">Quitar</button>' : ''}</div>` : ''}
         ${r ? '' : '<p class="muted">Solo el rector(a) puede cambiar el logo.</p>'}
       </div></div>
     <div class="panel"><h2>Firma del rector(a)</h2><p class="muted">Foto o escaneo de la firma sobre papel blanco. Aparece en boletines, constancias y certificados.</p>
-      <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div style="width:200px;height:90px;border:1px dashed var(--line);border-radius:8px;display:grid;place-items:center;background:#fff">${k.firma_rector ? `<img src="${k.firma_rector}" alt="Firma" style="max-width:190px;max-height:80px">` : '<span class="muted" style="font-size:.85rem">Sin firma</span>'}</div>
+      <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div style="width:200px;height:90px;border:1px dashed var(--line);border-radius:8px;display:grid;place-items:center;background:#fff">${k.firma_rector ? `<img src="${imgSrc(k.firma_rector)}" alt="Firma" style="max-width:190px;max-height:80px">` : '<span class="muted" style="font-size:.85rem">Sin firma</span>'}</div>
       ${r ? `<label class="btn ghost">Subir firma<input type="file" accept="image/*" hidden onchange="subirFirma(this)"></label>${k.firma_rector ? '<button class="btn ghost" type="button" onclick="guardarColegio({firma_rector:null},\'Firma quitada\')">Quitar</button>' : ''}` : '<p class="muted">Solo el rector(a) puede cambiar la firma.</p>'}</div></div>
     ${panelAtencion(r)}${panelRedes()}
     <div class="panel"><h2>Seguridad: cierre de sesión por inactividad</h2><p class="muted">Si una persona deja la sesión abierta y no la usa, se cierra sola (útil en computadores compartidos). Un minuto antes se pregunta "¿Sigue ahí?". No aplica en la demostración.</p>
@@ -2309,8 +2321,8 @@ async function confirmarCierre() {
   const inc = cierre.filter(c => faltaAnio(c.id).incompleto).length, ab = periodos().filter(p => !perPublicado(null, p.n));
   if (ab.length) av.push(`Hay ${ab.length === 1 ? 'un periodo que aún no ha cerrado' : ab.length + ' periodos que aún no han cerrado'} (${ab.map(p => 'P' + p.n).join(', ')}).`);
   if (inc) av.push(`${inc} de ${n} estudiantes no tienen todas sus calificaciones, y aun así quedarían promovidos, no promovidos o graduados según la propuesta.`);
-  const exP = await q(db.from('excusas').select('id').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pendiente')).catch(() => []);   // v0.33
-  const coP = await q(db.from('correcciones').select('id').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pendiente')).catch(() => []);
+  const exP = await opc(q(db.from('excusas').select('id').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pendiente')), 'las excusas pendientes');   // v0.33
+  const coP = await opc(q(db.from('correcciones').select('id').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pendiente')), 'las correcciones pendientes');
   const pend = [exP.length ? pl(exP.length, 'excusa sin revisar', 'excusas sin revisar') : '', coP.length ? pl(coP.length, 'solicitud de corrección de calificaciones sin atender', 'solicitudes de corrección de calificaciones sin atender') : ''].filter(Boolean);
   if (pend.length) av.push(`Quedan pendientes: ${pend.join(' y ')}. Después del cierre ya no afectan el año ${S.k.anio}.`);
   const fin = `Se cerrará el año ${S.k.anio} para ${pl(n, 'estudiante', 'estudiantes')} y el colegio pasará al año ${S.k.anio + 1}. Esta acción no se puede deshacer.`;
@@ -2482,13 +2494,13 @@ async function prepPagos() {
   // v0.32.1: después del cierre, la deuda del año anterior se ve también desde el año en curso
   S.prevCart = null;
   if (anioCartera() === S.k.anio && S.k.anio - 1 >= new Date(S.k.creado_en || Date.now()).getFullYear()) {
-    const pv = await q(db.rpc('cartera', { p_colegio: ctx.colegio_id, p_anio: S.k.anio - 1 })).catch(() => []);
+    const pv = await opc(q(db.rpc('cartera', { p_colegio: ctx.colegio_id, p_anio: S.k.anio - 1 })), 'la cartera del año anterior');
     const d = pv.filter(x => +x.saldo_total > 0); S.prevCart = { anio: S.k.anio - 1, n: d.length, v: d.reduce((s, x) => s + +x.saldo_total, 0), ids: new Set(d.map(x => x.estudiante_id)) };
   }
-  S.docsCobrados = (await all(() => db.from('doc_solicitudes').select('valor,medio,pagado_en').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pagado').gt('valor', 0).gte('pagado_en', `${anioCartera()}-01-01`).lt('pagado_en', `${anioCartera() + 1}-01-01`)).catch(() => [])).reduce((s, d) => s + +d.valor, 0);
-  if (S.k.pago_bold_auto) { await verificarBold().catch(() => 0); boldOrdenes = await q(db.from('bold_ordenes').select('orden,valor,estado,creado_en,estudiante_id').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pendiente').order('creado_en', { ascending: false }).limit(50)).catch(() => []); }
-  acuerdos = await q(db.from('acuerdos_pago').select('*').eq('colegio_id', ctx.colegio_id).eq('estado', 'Vigente').order('creado_en', { ascending: false })).catch(() => []);
-  comps = await all(() => db.from('comprobantes').select('id,estudiante_id,fecha,valor,medio,referencia,nota,estado,respuesta,enviado_por,revisado_por,creado_en').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pendiente').order('creado_en')).catch(() => []);
+  S.docsCobrados = (await opc(all(() => db.from('doc_solicitudes').select('valor,medio,pagado_en').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pagado').gt('valor', 0).gte('pagado_en', `${anioCartera()}-01-01`).lt('pagado_en', `${anioCartera() + 1}-01-01`)), 'los documentos cobrados')).reduce((s, d) => s + +d.valor, 0);
+  if (S.k.pago_bold_auto) { await verificarBold().catch(() => 0); boldOrdenes = await opc(q(db.from('bold_ordenes').select('orden,valor,estado,creado_en,estudiante_id').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pendiente').order('creado_en', { ascending: false }).limit(50)), 'los pagos en línea pendientes'); }
+  acuerdos = await opc(q(db.from('acuerdos_pago').select('*').eq('colegio_id', ctx.colegio_id).eq('estado', 'Vigente').order('creado_en', { ascending: false })), 'los acuerdos de pago');
+  comps = await opc(all(() => db.from('comprobantes').select('id,estudiante_id,fecha,valor,medio,referencia,nota,estado,respuesta,enviado_por,revisado_por,creado_en').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pendiente').order('creado_en')), 'los comprobantes por revisar');
 }
 function avisoMora(x) {
   const l = (S.acud || []).filter(a => a.estudiante_id === x.estudiante_id), a = l.find(y => y.responsable_pago) || l[0];
@@ -2540,7 +2552,7 @@ async function cargarCuenta(eid, anio = S.k.anio) {
 async function deudasAnteriores(eid) {
   const desde = Math.max(S.k.anio - 5, new Date(S.k.creado_en || Date.now()).getFullYear());
   const anios = []; for (let a = S.k.anio - 1; a >= desde; a--) anios.push(a);
-  const res = await Promise.all(anios.map(a => q(db.rpc('estado_cuenta', { p_estudiante: eid, p_anio: a })).then(l => l.filter(x => +x.saldo > 0).map(x => ({ ...x, vencido: true, anioCobro: a }))).catch(() => [])));
+  const res = await Promise.all(anios.map(a => q(db.rpc('estado_cuenta', { p_estudiante: eid, p_anio: a })).then(l => l.filter(x => +x.saldo > 0).map(x => ({ ...x, vencido: true, anioCobro: a })))));   // ECC: si falla se avisa (antes ocultaba deudas)
   return res.flat().sort((x, y) => x.anioCobro - y.anioCobro || x.mes - y.mes);
 }
 const aniosConDeuda = () => [...new Set(cuenta.prevFilas.map(x => x.anioCobro))];
@@ -2655,7 +2667,7 @@ async function registrarPago0() {
   const r = await guard(() => q(db.from('pagos').insert(out.map(({ x, v }) => ({ ...base, lote, concepto_id: x.concepto_id, mes: x.mes, valor: v }))).select('recibo')));
   if (r && compPend?.estudiante_id === cuenta.eid) {   // el comprobante queda confirmado solo cuando el pago ya está registrado
     const cid = compPend.id; compPend = null;
-    await q(db.from('comprobantes').update({ estado: 'Confirmado' }).eq('id', cid).select('id')).catch(e => console.warn(e));
+    await uno(db.from('comprobantes').update({ estado: 'Confirmado' }).eq('id', cid).select('id')).catch(e => { console.warn(e); toast('El pago quedó registrado, pero el comprobante no se pudo marcar como confirmado. Márquelo a mano para no registrarlo dos veces.'); });
     comps = comps.filter(x => x.id !== cid);
   }
   if (r) { toast(`Pago de ${cop(valor)} registrado. Recibo No. ${r[0].recibo}`); await cargarCuenta(cuenta.eid, cuenta.anio); await prepPagos(); render(); modalCuenta(); reciboPago(r[0].recibo, true); }
@@ -3005,7 +3017,7 @@ async function revisarCompPlat(id) {
   const c = plat.find(k => k.colegio_id === x.colegio_id);
   openModal(`Comprobante: ${c?.nombre || ''}`, `<p>Valor: <strong>${cop(x.valor)}</strong> por ${x.meses} ${x.meses === 1 ? 'mes' : 'meses'} · Referencia: ${esc(x.referencia || '—')} · Enviado por ${esc(x.enviado_por || '')} el ${fechaHora(x.creado_en)}.</p>
     <p class="muted">Verifique en su banco que el dinero llegó. Al confirmar, la suscripción avanza ${x.meses} ${x.meses === 1 ? 'mes' : 'meses'} desde el ${fmtF(c?.pagado_hasta)}, el acceso se restablece y el colegio puede descargar su recibo. La foto se borra al decidir.</p>
-    ${im?.imagen ? `<img src="${im.imagen}" alt="Comprobante" style="max-width:100%;border:1px solid var(--line);border-radius:6px">` : '<p class="muted">Sin foto adjunta.</p>'}
+    ${im?.imagen ? `<img src="${imgSrc(im.imagen)}" alt="Comprobante" style="max-width:100%;border:1px solid var(--line);border-radius:6px">` : '<p class="muted">Sin foto adjunta.</p>'}
     <div class="modal-foot"><button class="btn ghost" type="button" onclick="decidirCompPlat('${id}', false)">Rechazar</button><button class="btn" type="button" onclick="decidirCompPlat('${id}', true)">Confirmar pago</button></div>`);
 }
 async function decidirCompPlat(id, aprobar) {
@@ -3359,7 +3371,7 @@ async function cargarImgs(tabla, campo, sel_) {
   }
   els.forEach(x => { if (imgCache[x.dataset.id]) x.src = imgCache[x.dataset.id]; else x.closest('.foto-box')?.remove(); });
 }
-function verFoto(src, pie = '') { openModal('Foto', `<img src="${src}" alt="${esc(pie)}" style="width:100%;border-radius:8px">${pie ? `<p>${esc(pie)}</p>` : ''}`); }
+function verFoto(src, pie = '') { openModal('Foto', `<img src="${imgSrc(src)}" alt="${esc(pie)}" style="width:100%;border-radius:8px">${pie ? `<p>${esc(pie)}</p>` : ''}`); }
 function verFotoEl(el) { if (el.src) verFoto(el.src, el.alt); }
 
 /* ---------- Fotos de la semana (galería de clase) ---------- */
@@ -3427,8 +3439,8 @@ async function prepFamilia() {
 function carnetHTML(eid) {
   const e = est(eid), g = grupo(e?.grupo_id), k = S.k, f = fotoEst[eid];
   return `<div class="carnet">
-    <div class="carnet-top">${k.logo ? `<img src="${k.logo}" alt="">` : ''}<div><strong>${esc(k.nombre)}</strong><span>Carnet estudiantil ${k.anio}</span></div></div>
-    <div class="carnet-body"><div class="carnet-foto">${f ? `<img src="${f}" alt="Foto de ${esc(e.nombres)}">` : '<span>Sin foto</span>'}</div>
+    <div class="carnet-top">${k.logo ? `<img src="${imgSrc(k.logo)}" alt="">` : ''}<div><strong>${esc(k.nombre)}</strong><span>Carnet estudiantil ${k.anio}</span></div></div>
+    <div class="carnet-body"><div class="carnet-foto">${f ? `<img src="${imgSrc(f)}" alt="Foto de ${esc(e.nombres)}">` : '<span>Sin foto</span>'}</div>
       <div class="carnet-datos"><div class="carnet-nom">${esc(e.nombres)}<br>${esc(e.apellidos)}</div>
         <div>${esc(e.tipo_doc)} ${esc(e.doc)}</div><div>Curso: <strong>${esc(g?.nombre || '—')}</strong></div>
         <div class="carnet-est">${e.estado === 'Activo' ? 'Estudiante activo' : esc(e.estado)}</div></div></div>
@@ -4109,7 +4121,7 @@ async function verSoporte(id) {
   const r = await guard(() => q(db.from('excusas').select('soporte').eq('id', id).single()));
   if (r === undefined) return;
   if (!r?.soporte) { const x = excusas.find(y => y.id === id); return toast(x?.estado === 'Aprobada' ? 'Esta excusa no tiene foto del soporte (o ya pasó más de un año)' : x?.estado === 'Rechazada' ? 'Esta excusa no tiene foto (las fotos de excusas rechazadas se borran a los 30 días)' : 'Esta excusa no tiene soporte adjunto'); }
-  openModal('Soporte de la excusa', `<img src="${r.soporte}" alt="Soporte" style="max-width:100%">`);
+  openModal('Soporte de la excusa', `<img src="${imgSrc(r.soporte)}" alt="Soporte" style="max-width:100%">`);
 }
 function formExcusaStaff() {
   const gs = gruposVis(); if (!gs.length) return toast('No tiene grupos asignados');
@@ -4171,7 +4183,7 @@ async function verComprobante(id) {
   const r = await guard(() => q(db.from('comprobantes').select('imagen').eq('id', id).single()));
   if (r === undefined) return;
   if (!r?.imagen) return toast('El comprobante no tiene imagen adjunta');
-  openModal('Comprobante de pago', `<img src="${r.imagen}" alt="Comprobante" style="max-width:100%">`);
+  openModal('Comprobante de pago', `<img src="${imgSrc(r.imagen)}" alt="Comprobante" style="max-width:100%">`);
 }
 async function confirmarComp(id) {
   const c = comps.find(x => x.id === id); if (!c) return;
@@ -4195,7 +4207,7 @@ function panelPagarFam(venc) {
   const k = S.k, llave = k.pago_llave && k.pago_llave_valor;
   return `<div class="panel"><h2>Cómo pagar</h2>${venc > 0 ? `<p>Valor pendiente por pagar a hoy: <strong>${cop(venc)}</strong>.</p>` : ''}
     <div class="medios">
-      ${k.pago_bold && k.pago_bold_auto ? bloqueBoldFam() : k.pago_bold && k.pago_bold_url ? `<div class="medio"><h3>En línea con Bold</h3><p class="muted">Tarjeta, PSE o Nequi.</p><a class="btn" href="${esc(k.pago_bold_url)}" target="_blank" rel="noopener">Pagar en línea</a></div>` : ''}
+      ${k.pago_bold && k.pago_bold_auto ? bloqueBoldFam() : k.pago_bold && k.pago_bold_url ? `<div class="medio"><h3>En línea con Bold</h3><p class="muted">Tarjeta, PSE o Nequi.</p><a class="btn" href="${esc(urlSegura(k.pago_bold_url))}" target="_blank" rel="noopener">Pagar en línea</a></div>` : ''}
       ${llave ? `<div class="medio"><h3>Con llave Bre-B</h3><p>Llave Bre-B: <strong class="code">${esc(k.pago_llave_valor)}</strong> <button class="btn ghost sm" type="button" onclick="copiarTexto('${esc(k.pago_llave_valor)}')">Copiar</button>${k.pago_llave_titular ? `<br><span class="muted">A nombre de ${esc(k.pago_llave_titular)}</span>` : ''}</p><p class="muted">Después de pagar, oprima "Ya pagué" abajo y adjunte el comprobante.</p></div>` : ''}
       ${k.pago_efectivo ? `<div class="medio"><h3>En efectivo en el colegio</h3><p class="muted">${esc(k.pago_efectivo_texto || 'En la tesorería del colegio.')} Le entregan el recibo en el momento.</p></div>` : ''}
     </div></div>
@@ -4276,8 +4288,8 @@ async function certAnio(eid, anio, grado) {
     const hs = await q(db.from('historial').select('*').eq('estudiante_id', eid).eq('anio', anio).order('grado'));
     const h = hs.find(x => grado == null || x.grado === grado) || hs[hs.length - 1];
     const ns = await q(db.from('notas').select('asignatura_id,periodo,valor').eq('estudiante_id', eid).eq('anio', anio));
-    const rc = await q(db.from('recuperaciones').select('asignatura_id,periodo,nota').eq('estudiante_id', eid).eq('anio', anio)).catch(() => []);
-    const [cfg] = await q(db.from('anios_cerrados').select('periodos,escala,periodos_ciclos').eq('colegio_id', ctx.colegio_id).eq('anio', anio)).catch(() => []);
+    const rc = await q(db.from('recuperaciones').select('asignatura_id,periodo,nota').eq('estudiante_id', eid).eq('anio', anio));
+    const [cfg] = await q(db.from('anios_cerrados').select('periodos,escala,periodos_ciclos').eq('colegio_id', ctx.colegio_id).eq('anio', anio));
     return { h, ns, rc, cfg };
   });
   if (!r?.h) return;
@@ -4504,7 +4516,7 @@ function instruccionesPago(p) {
   const k = S.k;
   if (p.medio === 'efectivo') return `<p>Pague <strong>${cop(p.total)}</strong> en efectivo en el colegio${k.pago_efectivo_texto ? `: ${esc(k.pago_efectivo_texto)}` : ''}. Diga el número del pedido: <strong>${p.numero}</strong>. Allí registran el pago y le avisamos por aquí.</p>`;
   if (p.medio === 'llave') return `<p>Transfiera <strong>${cop(p.total)}</strong> a la llave Bre-B <strong class="code">${esc(k.pago_llave_valor)}</strong> <button class="btn ghost sm" type="button" onclick="copiarTexto('${esc(k.pago_llave_valor)}')">Copiar</button>${k.pago_llave_titular ? ` <span class="muted">a nombre de ${esc(k.pago_llave_titular)}</span>` : ''}. Después oprima <strong>"Ya pagué"</strong> y adjunte el comprobante.</p>`;
-  return `<p>Pague <strong>${cop(p.total)}</strong> en línea con el enlace de pago del colegio. Escriba el valor exacto del pedido. Después oprima <strong>"Ya pagué"</strong> y adjunte el comprobante.</p><p><a class="btn" href="${esc(k.pago_bold_url)}" target="_blank" rel="noopener">Pagar en línea con Bold</a></p>`;
+  return `<p>Pague <strong>${cop(p.total)}</strong> en línea con el enlace de pago del colegio. Escriba el valor exacto del pedido. Después oprima <strong>"Ya pagué"</strong> y adjunte el comprobante.</p><p><a class="btn" href="${esc(urlSegura(k.pago_bold_url))}" target="_blank" rel="noopener">Pagar en línea con Bold</a></p>`;
 }
 function resultadoPedido() {
   const p = pedidos.find(x => x.id === sel.pedOk);
@@ -5006,7 +5018,7 @@ function vCampusFam() {
       <label class="field"><span>Periodo</span><select onchange="sel.cp=+this.value;render()">${perOpts(sel.cp, grupo(est(propio())?.grupo_id))}</select></label>${temaSelector()}</div>
       ${sel.cfa !== 'todas' && (CAM.cursos || []).find(x => x.asignatura_id === sel.cfa)?.descripcion ? `<p class="muted">${esc(CAM.cursos.find(x => x.asignatura_id === sel.cfa).descripcion)}</p>` : ''}
       ${uns.length ? uns.map(u => { const its = CAM.its.filter(i => i.unidad_id === u.id), a = S.asigs.find(x => x.id === u.asignatura_id);
-        return `<section class="cam-unidad">${u.banner ? `<img class="banner-u" src="${u.banner}" alt="">` : ''}<h3><span class="tag">${esc(a?.nombre || '')}</span> ${esc(u.titulo)}</h3>${u.descripcion ? `<p class="muted">${esc(u.descripcion)}</p>` : ''}
+        return `<section class="cam-unidad">${u.banner ? `<img class="banner-u" src="${imgSrc(u.banner)}" alt="">` : ''}<h3><span class="tag">${esc(a?.nombre || '')}</span> ${esc(u.titulo)}</h3>${u.descripcion ? `<p class="muted">${esc(u.descripcion)}</p>` : ''}
           ${its.length ? `<ul class="list cam-list">${its.map(i => itemFamHTML(i)).join('')}</ul>` : '<p class="muted">Esta unidad aún no tiene contenidos.</p>'}</section>`; }).join('')
       : `<p class="empty">No hay unidades publicadas en el periodo ${sel.cp}${sel.cfa !== 'todas' ? ' para esta asignatura' : ''}.</p>`}</div>`;
 }
@@ -5125,7 +5137,7 @@ async function campusTab(k) { sel.ctab = k; $('#view').innerHTML = '<div class="
 const COLORES_CURSO = ['#0B508B', '#1866B0', '#8E44AD', '#D35400', '#C0392B', '#16A085', '#2C3E50', '#B7950B', '#1F8A4C', '#6C3483'];
 const colorCurso = id => COLORES_CURSO[[...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % COLORES_CURSO.length];
 function portadaCurso(a, c, chica) {
-  return c?.imagen ? `<img class="curso-img${chica ? ' chica' : ''}" src="${c.imagen}" alt="">` : `<div class="curso-img${chica ? ' chica' : ''} sin" style="background:${colorCurso(a.id)}"><span>${esc(a.nombre.split(' ').filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join('').toUpperCase() || a.nombre[0])}</span></div>`;
+  return c?.imagen ? `<img class="curso-img${chica ? ' chica' : ''}" src="${imgSrc(c.imagen)}" alt="">` : `<div class="curso-img${chica ? ' chica' : ''} sin" style="background:${colorCurso(a.id)}"><span>${esc(a.nombre.split(' ').filter(w => w.length > 2).slice(0, 2).map(w => w[0]).join('').toUpperCase() || a.nombre[0])}</span></div>`;
 }
 function cursoCabecera(g, a, edita) {
   const c = CAM.curso;
@@ -5136,7 +5148,7 @@ function cursoCabecera(g, a, edita) {
 function formCurso() {
   const c = CAM.curso || {}, a = S.asigs.find(x => x.id === sel.ca);
   openModal(`Configurar ${a?.nombre || 'curso'}`, `<p class="muted">La imagen aparece en la tarjeta del curso que ven los estudiantes. Se guarda liviana (no suba videos).</p>
-    <div class="formgrid"><label class="field"><span>Imagen del curso</span>${c.imagen ? `<img class="prod-prev" id="cuPrev" src="${c.imagen}" alt="">` : ''}<input type="file" id="cuImg" accept="image/*" onchange="previaImg(this,'cuPrev')"></label>
+    <div class="formgrid"><label class="field"><span>Imagen del curso</span>${c.imagen ? `<img class="prod-prev" id="cuPrev" src="${imgSrc(c.imagen)}" alt="">` : ''}<input type="file" id="cuImg" accept="image/*" onchange="previaImg(this,'cuPrev')"></label>
     ${fIn('cuIni', 'Fecha de inicio (opcional)', c.inicio || '', 'type="date"')}${fIn('cuFin', 'Fecha de terminación (opcional)', c.fin || '', 'type="date"')}</div>
     ${fTa('cuDes', 'Descripción para los estudiantes (opcional)', c.descripcion || '', 'De qué se trata el curso, cómo se evalúa…')}
     ${c.imagen ? '<label class="chk"><input type="checkbox" id="cuSin"> Quitar la imagen</label>' : ''}
@@ -5188,7 +5200,7 @@ function calificadorHTML(g) {
 }
 function unidadStaffHTML(u, edita, nEst) {
   const its = CAM.its.filter(i => i.unidad_id === u.id);
-  return `<section class="cam-unidad">${u.banner ? `<img class="banner-u" src="${u.banner}" alt="">` : ''}<div class="cam-uh"><h3>${esc(u.titulo)} ${u.visible ? '' : '<span class="tag">Oculta para los estudiantes</span>'}</h3>
+  return `<section class="cam-unidad">${u.banner ? `<img class="banner-u" src="${imgSrc(u.banner)}" alt="">` : ''}<div class="cam-uh"><h3>${esc(u.titulo)} ${u.visible ? '' : '<span class="tag">Oculta para los estudiantes</span>'}</h3>
     ${edita ? `<div class="toolbar"><button class="btn sm" type="button" onclick="elegirTipo('${u.id}')">+ Agregar contenido</button><button class="btn ghost sm" type="button" onclick="formUnidad('${u.id}')">Editar unidad</button><button class="btn ghost sm" type="button" onclick="copiarUnidad('${u.id}')">Copiar a otro curso</button></div>` : ''}</div>
     ${u.descripcion ? `<p class="muted">${esc(u.descripcion)}</p>` : ''}
     ${its.length ? `<ul class="list cam-list">${its.map(i => { const [ico, tl] = TIPO_IT[i.tipo], c = CAM.cnt[i.id] || { ent: 0, cal: 0, vis: 0 };
@@ -5207,7 +5219,7 @@ function formUnidad(id) {
   // Revisión 20 oct: el número de la unidad va aparte y el campo del título queda vacío y señalado, para que se entienda qué escribir
   openModal(id ? 'Editar unidad' : `Nueva unidad (Unidad ${n})`, `<div class="formgrid"><label class="field full"><span>Título de la unidad ${id ? '' : `<span class="muted">(quedará "Unidad ${n}: …")</span>`}</span><input id="uTit" value="${esc(u.titulo)}" maxlength="110" placeholder="Ej.: Los seres vivos y su entorno" data-pref="${id ? '' : `Unidad ${n}: `}"></label></div>
     ${fTa('uDes', 'Descripción (opcional)', u.descripcion, 'Qué se trabajará en esta unidad')}
-    <label class="field full"><span>Imagen de encabezado (banner) de la unidad, opcional. Se guarda liviana</span>${u.banner ? `<img class="banner-u" id="uPrev" src="${u.banner}" alt="">` : ''}<input type="file" id="uBan" accept="image/*" onchange="previaImg(this,'uPrev')"></label>
+    <label class="field full"><span>Imagen de encabezado (banner) de la unidad, opcional. Se guarda liviana</span>${u.banner ? `<img class="banner-u" id="uPrev" src="${imgSrc(u.banner)}" alt="">` : ''}<input type="file" id="uBan" accept="image/*" onchange="previaImg(this,'uPrev')"></label>
     ${u.banner ? '<label class="chk"><input type="checkbox" id="uSinBan"> Quitar la imagen</label><br>' : ''}
     <label class="chk"><input type="checkbox" id="uVis" ${u.visible ? 'checked' : ''}> Visible para los estudiantes</label>
     <p class="muted">La unidad queda en el periodo ${sel.cp} de ${esc(S.asigs.find(a => a.id === sel.ca)?.nombre || '')}, ${esc(grupo(sel.cg)?.nombre || '')}.</p>
@@ -5623,36 +5635,41 @@ async function verificarBold(forzar) {
   if (!forzar && Date.now() - boldVerif < 120000) return 0;
   boldVerif = Date.now();
   const desde = new Date(Date.now() - 10 * 864e5).toISOString();
-  const pend = await q(db.from('bold_ordenes').select('orden,valor,creado_en').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pendiente').gte('creado_en', desde).order('creado_en').limit(40)).catch(() => []);
-  let ok = 0;
+  const pend = await q(db.from('bold_ordenes').select('orden,valor,creado_en').eq('colegio_id', ctx.colegio_id).eq('estado', 'Pendiente').gte('creado_en', desde).order('creado_en').limit(40));
+  let ok = 0, fallos = 0;
   for (const o of pend) {
     let est = null, total = 0, ref = '';
     try {
       const r = await fetch('https://payments.api.bold.co/v2/payment-voucher/' + encodeURIComponent(o.orden), { headers: { Authorization: 'x-api-key ' + S.k.bold_llave_id } });
       if (r.status === 404) est = 'NO_ENCONTRADA';
       else if (r.ok) { const d = await r.json(); est = String(d.payment_status || d.status || '').toUpperCase(); total = +(d.total ?? d.amount?.total ?? d.amount ?? 0); ref = d.payment_id || d.transaction_id || ''; }
-    } catch { continue; }
+      else { fallos++; boldErr = r.status === 401 || r.status === 403 ? 'Bold no aceptó la llave de identidad del colegio (revísela en Parametrización › Costos)' : 'Bold respondió con error ' + r.status; }
+    } catch { fallos++; boldErr = 'No hubo conexión con Bold'; continue; }
     if (!est) continue;
-    const res = await q(db.rpc('bold_familia_aplicar', { p_orden: o.orden, p_estado: est, p_valor: total, p_ref: String(ref) })).catch(e => { console.warn(e); return null; });
+    const res = await q(db.rpc('bold_familia_aplicar', { p_orden: o.orden, p_estado: est, p_valor: total, p_ref: String(ref) })).catch(e => { console.warn(e); fallos++; boldErr = e?.message || 'Error al registrar el pago'; return null; });
     if (res?.estado === 'Aprobada' && !res.repetido) ok++;
   }
   if (ok) toast(`Se registraron ${ok} ${ok === 1 ? 'pago en línea' : 'pagos en línea'} de familias con Bold`);
+  boldFallos = fallos;
+  if (fallos && forzar) toast(`No se pudo verificar ${fallos} ${fallos === 1 ? 'orden' : 'órdenes'} con Bold: ${boldErr}. Intente más tarde o revise su panel de Bold.`);
   boldDup = await q(db.from('bold_ordenes').select('orden,valor,estado,creado_en,estudiante_id,bold_ref').eq('colegio_id', ctx.colegio_id).eq('estado', 'Duplicado').gte('creado_en', new Date(Date.now() - 30 * 864e5).toISOString()).order('creado_en', { ascending: false })).catch(() => []);
   return ok;
 }
 function panelBoldStaff() {
   if (!S.k.pago_bold_auto) return '';
+  const avF = boldFallos ? `<div class="panel"><p><strong>⚠ No se pudo verificar ${boldFallos} ${boldFallos === 1 ? 'orden' : 'órdenes'} con Bold.</strong> ${esc(boldErr)}</p></div>` : '';
   const dup = boldDup.length ? `<div class="panel"><h2>Pagos en línea duplicados <span class="badge">${boldDup.length}</span></h2><p class="muted">Bold aprobó estos pagos, pero las cuotas ya estaban pagadas. Devuelva el dinero a la familia desde el panel de Bold.</p>
     <ul class="list">${boldDup.map(o => { const e = est(o.estudiante_id); return `<li><strong>${esc(e ? nom(e) : '')}</strong> · ${cop(o.valor)} · ${fechaHoraTxt(o.creado_en)} · orden <span class="code">${esc(o.orden)}</span>${o.bold_ref ? ` · Bold ${esc(o.bold_ref)}` : ''}</li>`; }).join('')}</ul></div>` : '';
-  if (!boldOrdenes.length) return dup;
-  return dup + `<div class="panel"><h2>Pagos en línea con Bold en verificación <span class="badge">${boldOrdenes.length}</span></h2>
+  if (!boldOrdenes.length) return avF + dup;
+  return avF + dup + `<div class="panel"><h2>Pagos en línea con Bold en verificación <span class="badge">${boldOrdenes.length}</span></h2>
     <p class="muted">Colegio-IA consulta a Bold cada vez que alguien de tesorería, secretaría o rectoría abre esta pantalla y registra solo los pagos aprobados. Si un pago aparece aprobado en su panel de Bold y sigue aquí, regístrelo a mano.</p>
     <div class="tbl"><table><thead><tr><th>Estudiante</th><th>Fecha</th><th>Valor</th><th>Orden</th><th></th></tr></thead><tbody>
     ${boldOrdenes.map(o => { const e = est(o.estudiante_id); return `<tr><td>${esc(e ? nom(e) : '')}</td><td>${fechaHoraTxt(o.creado_en)}</td><td>${cop(o.valor)}</td><td><span class="code">${esc(o.orden)}</span></td>
       <td><button class="btn ghost sm" type="button" onclick="manualBold('${o.orden}')">Registrar a mano</button></td></tr>`; }).join('')}</tbody></table></div>
     <div class="toolbar"><button class="btn sm" type="button" onclick="verificarBoldAhora()">Verificar ahora con Bold</button></div></div>`;
 }
-async function verificarBoldAhora() { const n = await verificarBold(true); if (!n) toast('No hay pagos nuevos aprobados'); await prepPagos(); render(); }
+let boldFallos = 0, boldErr = '';
+async function verificarBoldAhora() { const n = await guard(() => verificarBold(true)); if (n == null) return; if (!n && !boldFallos) toast('No hay pagos nuevos aprobados'); await prepPagos(); render(); }
 async function manualBold(orden) {
   const ref = await pedirTexto(`Confirme que el pago de la orden ${orden} aparece APROBADO en el panel de Bold del colegio y escriba la referencia de Bold:`, 'Referencia de la transacción');
   if (!ref) return;
@@ -5839,7 +5856,7 @@ function vDocSol() {
 }
 async function verComprobanteDoc(id) {
   const r = await guard(() => q(db.from('doc_solicitudes').select('comprobante').eq('id', id).single())); if (!r?.comprobante) return toast('Sin comprobante');
-  openModal('Comprobante', `<img src="${r.comprobante}" alt="Comprobante" style="max-width:100%"><div class="modal-foot"><button class="btn" type="button" onclick="closeModal();confirmarDoc('${id}')">Confirmar pago</button></div>`);
+  openModal('Comprobante', `<img src="${imgSrc(r.comprobante)}" alt="Comprobante" style="max-width:100%"><div class="modal-foot"><button class="btn" type="button" onclick="closeModal();confirmarDoc('${id}')">Confirmar pago</button></div>`);
 }
 async function confirmarDoc(id) {
   const d = docStaff.find(x => x.id === id);
@@ -5874,14 +5891,14 @@ async function guardarDocPrecios() { if (dinMalEn()) return;
 let fotoNueva = null;
 async function cargarFotoFicha(id) {
   if (!id) return; await cargarFotoEst([id]).catch(() => {});
-  const b = $('#fichaFoto'); if (b) b.innerHTML = fotoEst[id] ? `<img src="${fotoEst[id]}" alt="Foto del estudiante">` : '<span>Sin foto</span>';
+  const b = $('#fichaFoto'); if (b) b.innerHTML = fotoEst[id] ? `<img src="${imgSrc(fotoEst[id])}" alt="Foto del estudiante">` : '<span>Sin foto</span>';
 }
 async function elegirFotoFicha(input, id) {
   const f = input.files[0]; if (!f) return;
   const img = await guard(() => leerImagen(f, 300)); if (!img) return;
   if (id) { const ok = await guard(async () => { await q(db.from('fotos_est').upsert({ estudiante_id: id, foto: img }, { onConflict: 'estudiante_id' })); return true; }, 'Foto guardada'); if (!ok) return; fotoEst[id] = img; }
   else fotoNueva = img;
-  const b = $('#fichaFoto'); if (b) b.innerHTML = `<img src="${img}" alt="Foto del estudiante">`;
+  const b = $('#fichaFoto'); if (b) b.innerHTML = `<img src="${imgSrc(img)}" alt="Foto del estudiante">`;
 }
 Object.assign(window, { pedirDoc, crearDoc, pagarDoc, enviarComprobanteDoc, cancelarDoc, descargarDoc, verComprobanteDoc, confirmarDoc, rechazarDoc, guardarDocPrecios, elegirFotoFicha });
 
@@ -6183,7 +6200,8 @@ async function generarAcuerdo() { if (dinMalEn()) return;
   const a1 = ac[0]?.nombres ? ac[0] : null, a2 = ac[1]?.nombres ? ac[1] : null;
   if (!a1) setTimeout(() => toast('El estudiante no tiene acudientes registrados en la ficha: los datos de los deudores quedan en blanco para llenar a mano'), 400);
   // v0.30: numeración propia del colegio (antes usaba el folio del estudiante y parecía compartida entre colegios)
-  const nAc = (await q(db.from('acuerdos_pago').select('id').eq('colegio_id', ctx.colegio_id)).catch(() => [])).length + 1;
+  const rAc = await db.from('acuerdos_pago').select('id', { count: 'exact' }).eq('colegio_id', ctx.colegio_id).limit(1); if (rAc.error) return toast('No se pudo calcular el número del acuerdo. Intente de nuevo en unos segundos.');
+  const nAc = (rAc.count ?? (await all(() => db.from('acuerdos_pago').select('id').eq('colegio_id', ctx.colegio_id).order('id'))).length) + 1;   // ECC: sin tope de 1000 ni reinicio en 0001
   const num = `${k.anio}-${String(nAc).padStart(4, '0')}`;
   // v0.34: el acuerdo cita el número real del contrato de matrícula (año del cobro + folio del estudiante, como en el contrato), no su propio número
   const aniosD = [...new Set(l.map(x => +x.anioX))].sort(), numC = (aniosD.length ? aniosD : [+(cuenta.anio || k.anio)]).map(a => `${a}-${String(e.folio || 0).padStart(4, '0')}`);
@@ -6487,10 +6505,10 @@ async function descargarTodo(btn) {
     toast('Preparando el archivo con toda la información…');
     const [ests, acs, mie, pag, obs, asi, act, nac, hist, con, dsol] = await Promise.all([tx('estudiantes'), tx('acudientes'), tx('miembros', 'nombre,email,rol,activo,estudiante_id,ultimo_acceso'),
       tx('pagos'), tx('observador'), tx('asistencia', '*', 'fecha'), tx('actividades'), tx('notas_act', '*', 'actividad_id'), tx('historial', '*', 'anio'), tx('conceptos'),
-      tx('doc_solicitudes', 'id,estudiante_id,tipo,periodo,anio,valor,medio,estado,referencia,atendido_nombre,pagado_en').catch(() => [])]);
+      tx('doc_solicitudes', 'id,estudiante_id,tipo,periodo,anio,valor,medio,estado,referencia,atendido_nombre,pagado_en')]);
     const nts = await tx('notas', 'estudiante_id,asignatura_id,anio,periodo,valor', 'estudiante_id');
     const gOx = new Map(S.grupos.map(g => [g.nombre, g.grado]));   // v0.35: por grado y por estudiante, como la pantalla de cartera
-    const cart = (await q(db.rpc('cartera', { p_colegio: c, p_anio: S.k.anio })).catch(() => [])).sort((x, y) => (gOx.get(x.grupo) ?? 999) - (gOx.get(y.grupo) ?? 999) || String(x.grupo || '').localeCompare(String(y.grupo || ''), 'es') || String(x.nombre).localeCompare(String(y.nombre), 'es'));   // v0.34: saldos por estudiante
+    const cart = (await q(db.rpc('cartera', { p_colegio: c, p_anio: S.k.anio }))).sort((x, y) => (gOx.get(x.grupo) ?? 999) - (gOx.get(y.grupo) ?? 999) || String(x.grupo || '').localeCompare(String(y.grupo || ''), 'es') || String(x.nombre).localeCompare(String(y.nombre), 'es'));   // v0.34: saldos por estudiante
     const nomE = Object.fromEntries(ests.map(e => [e.id, `${e.apellidos} ${e.nombres}`])), gN = id => grupo(id)?.nombre || '', aN = id => S.asigs.find(a => a.id === id)?.nombre || '';
     const actN = Object.fromEntries(act.map(a => [a.id, a])), conN = Object.fromEntries(con.map(x => [x.id, x.nombre]));
     const tabla = (l, cols) => [cols.map(x => x[0]), ...l.map(r => cols.map(x => { const v = x[1](r); return v == null ? '' : typeof v === 'boolean' ? (v ? 'Sí' : 'No') : v; }))];
