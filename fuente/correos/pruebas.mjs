@@ -52,4 +52,4 @@ for (const c of rows) {
 }
 await db.end();
 console.log(`Correos enviados: ${ok} de ${rows.length}`);
-if (rows.length && !ok && process.env.PRUEBA !== '1') process.exit(1);
+if (rows.length && ok < rows.length && process.env.PRUEBA !== "1") process.exitCode = 1;   // ECC: también si falla alguno

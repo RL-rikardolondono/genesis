@@ -40,3 +40,6 @@ for (const a of rows) {
 }
 console.log(`Enviados: ${enviados}`);
 await db.end();
+// ECC (8 dic 2026): que GitHub marque en rojo si había avisos para enviar y no salió ninguno, 
+const porEnviar = rows.filter(a => a.subs.length || (a.por_correo && a.correo)).length;
+if (porEnviar && !enviados) { console.log('ATENCIÓN: avisos sin enviar'); process.exitCode = 1; }
