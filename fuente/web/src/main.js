@@ -1300,12 +1300,12 @@ async function guardarNuevoSig() {
 }
 
 /* ---------- v0.39: Matrículas (un solo lugar para antiguos, nuevos, costos, contratos y cierre) ---------- */
-async function cargarSubCfg() { S.subCfg = await all(() => db.from('conceptos').select('nombre,tipo,valor,valor_subsidio').eq('colegio_id', ctx.colegio_id).eq('anio', S.k.anio).eq('activo', true).in('tipo', ['matricula', 'pension'])).catch(() => []); }
+async function cargarSubCfg() { S.subCfg = await all(() => db.from('conceptos').select('nombre,tipo,valor,valores_grado,valor_subsidio').eq('colegio_id', ctx.colegio_id).eq('anio', S.k.anio).eq('activo', true).in('tipo', ['matricula', 'pension'])).catch(() => []); }
 // v0.41: subsidio al matricular, con los valores de Parametrización ya escritos y la opción de poner otros
 function subsidioHTML() {
   const c = t => (S.subCfg || []).find(x => x.tipo === t);
   const m = c('matricula'), p = c('pension'); if (!m && !p) return '';
-  const fi = (id, l, x) => x ? `<label class="field"><span>${l} (normal ${cop(x.valor)})</span><input ${DIN} id="${id}" value="${x.valor_subsidio ?? ''}" placeholder="Valor con subsidio"></label>` : '';
+  const fi = (id, l, x) => x ? `<label class="field"><span>${l} (normal: ${Object.keys(x.valores_grado || {}).length ? 'según el grado' : cop(x.valor)})</span><input ${DIN} id="${id}" value="${x.valor_subsidio ?? ''}" placeholder="Valor con subsidio"></label>` : '';
   return `<div style="margin-top:12px;padding:12px;border:2px solid var(--pencil,#1866B0);border-radius:10px">
     <label class="chk"><input id="fSub" type="checkbox" onchange="document.getElementById('fSubV').hidden=!this.checked"> <strong>Aplica subsidio del colegio</strong></label>
     <div id="fSubV" hidden><p class="muted" style="margin:6px 0">Valores con subsidio de Parametrización › Costos. Puede escribir otros para este estudiante. Quedan en el contrato y en la cartera.</p>
