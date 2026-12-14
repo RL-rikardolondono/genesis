@@ -1023,7 +1023,7 @@ function vInicio() {
    Estudiantes y matrícula (directivos)
    ===================================================================== */
 async function prepEstudiantes() {
-  contEst = {};
+  contEst = {}; await cargarSubCfg();
   await cargarMiembros();
   S.acud = await all(() => db.from('acudientes').select('*').eq('colegio_id', ctx.colegio_id).order('orden'));
 }
@@ -1148,6 +1148,7 @@ function formEst(id) {
       ${fSel('fJor', 'Jornada', LISTAS.jornada, e.jornada)}${fSel('fSit', 'Situación', LISTAS.situacion, e.situacion)}
       ${fIn('fFMat', 'Fecha de matrícula', e.fecha_matricula, 'type="date"')}${fIn('fProc', 'Institución de procedencia', e.institucion_procedencia)}
     </div>
+    ${(ant || (!id && !sig)) && (S.subCfg || []).length ? `<label class="field full chk" style="margin-top:10px;padding:10px;border:2px solid var(--pencil,#1866B0);border-radius:10px"><input id="fSub" type="checkbox"> <strong>Aplica subsidio del colegio</strong> <span class="muted">(${S.subCfg.map(c => `${esc(c.nombre.toLowerCase())} ${cop(c.valor_subsidio)}`).join(' · ')}; queda en el contrato y en la cartera)</span></label>` : ''}
     <h3 style="margin-top:14px">Acudientes</h3><div id="acudBox">${ac.map(filaAcud).join('')}</div>
     <button class="btn ghost sm" type="button" onclick="agregarAcud()">Agregar otro acudiente</button>
     <h3 style="margin-top:14px">Autorización de datos personales</h3>
@@ -1216,7 +1217,7 @@ function leerFicha() {
   return { d, acs };
 }
 async function guardarEst(id, ant) {
-  const { d, acs } = leerFicha();
+  const { d, acs } = leerFicha(), conSub = !!$('#fSub')?.checked;
   if (ant) d.estado = 'Activo';
   // la matrícula de un año no puede tener fecha del año anterior (generaría cobros de ese año)
   if ((ant || !id) && d.fecha_matricula && d.fecha_matricula < `${S.k.anio}-01-01`) d.fecha_matricula = `${S.k.anio}-01-01`;
@@ -1250,6 +1251,7 @@ async function guardarEst(id, ant) {
   if (!id && fotoNueva) { const fo = fotoNueva; fotoNueva = null; await guard(async () => { await q(db.from('fotos_est').upsert({ estudiante_id: r.id, foto: fo }, { onConflict: 'estudiante_id' })); fotoEst[r.id] = fo; return true; }); }
   S.acud = await all(() => db.from('acudientes').select('*').eq('colegio_id', ctx.colegio_id).order('orden'));
   closeModal(); render();
+  if ((!id || ant) && conSub) { const n = await guard(() => q(db.rpc('subsidio_aplicar', { p_est: r.id }))); if (n) toast(`Subsidio asignado a ${nom(r)}`); }
   if (!id || ant) setTimeout(() => ofrecerContrato(r.id), 300);
   // v0.34: si un acudiente de la ficha ya tiene cuenta de familia en el colegio (otro hijo), se ofrece darle acceso a este estudiante también
   if (!id) {
@@ -1282,7 +1284,8 @@ async function guardarNuevoSig() {
 }
 
 /* ---------- v0.39: Matrículas (un solo lugar para antiguos, nuevos, costos, contratos y cierre) ---------- */
-async function prepMatriculas() {
+async function cargarSubCfg() { S.subCfg = await all(() => db.from('conceptos').select('nombre,tipo,valor_subsidio').eq('colegio_id', ctx.colegio_id).eq('anio', S.k.anio).eq('activo', true).not('valor_subsidio', 'is', null)).catch(() => []); }
+async function prepMatriculas() { await cargarSubCfg();
   const t = sel.amt; sel.amt = 'ml'; await prepAdmisiones(); sel.amt = t || 'sol';
   const an = anMat();
   const cs = await all(() => db.from('conceptos').select('valor,valores_grado,activo').eq('colegio_id', ctx.colegio_id).eq('anio', an)).catch(() => []);
@@ -2324,7 +2327,7 @@ function paramCostos() {
     ${rr ? '<button class="btn" type="button" onclick="guardarDiaLimite()">Guardar</button>' : '<span class="muted">Sin permiso para cambiarlo.</span>'}</div></div>
   <div class="panel"><div class="head" style="margin-bottom:10px"><div><h2 style="margin:0">Conceptos de cobro ${ac}</h2><p class="muted" style="margin:4px 0 0">Los cobros mensuales se generan solo en los meses marcados. Si un grado tiene tarifa distinta, escríbala en "Valor por grado".</p></div>${ed ? '<button class="btn sm" type="button" onclick="formConcepto()">Nuevo concepto</button>' : ''}</div>
     ${conceptos.length ? `<div class="tbl fija-der"><table><thead><tr><th>Concepto</th><th>Tipo</th><th>Cobro</th><th>Valor</th><th>Por grado</th><th>Estado</th><th></th></tr></thead><tbody>
-    ${conceptos.map(x => `<tr class="${x.activo ? '' : 'dim'}"><td><strong>${esc(x.nombre)}</strong></td><td>${TIPOS_COSTO[x.tipo]}</td><td>${x.periodicidad === 'mensual' ? `Mensual: ${x.meses.map(m => MESES[m].slice(0, 3)).join(', ')} (${x.meses.length} cuotas)` : `Único en ${MESES[x.mes_cobro]}`}</td><td>${cop(x.valor)}${x.cambio_nombre ? `<br><span class="muted" style="font-size:.8rem">Cambió: ${esc(x.cambio_nombre)}, ${fmtF(x.cambio_en)}</span>` : ''}</td>
+    ${conceptos.map(x => `<tr class="${x.activo ? '' : 'dim'}"><td><strong>${esc(x.nombre)}</strong></td><td>${TIPOS_COSTO[x.tipo]}</td><td>${x.periodicidad === 'mensual' ? `Mensual: ${x.meses.map(m => MESES[m].slice(0, 3)).join(', ')} (${x.meses.length} cuotas)` : `Único en ${MESES[x.mes_cobro]}`}</td><td>${cop(x.valor)}${x.valor_subsidio != null ? `<br><span class="muted" style="font-size:.85rem">Con subsidio: ${cop(x.valor_subsidio)}</span>` : ''}${x.cambio_nombre ? `<br><span class="muted" style="font-size:.8rem">Cambió: ${esc(x.cambio_nombre)}, ${fmtF(x.cambio_en)}</span>` : ''}</td>
       <td>${Object.keys(x.valores_grado || {}).length ? Object.entries(x.valores_grado).map(([g, v]) => `${gradoTxt(+g)}: ${cop(v)}`).join('<br>') : '<span class="muted">Igual para todos</span>'}</td><td>${x.activo ? 'Activo' : 'Inactivo'}</td>
       <td style="white-space:nowrap">${ed ? `<button class="btn ghost sm" type="button" onclick="formConcepto('${x.id}')">Editar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Aún no hay conceptos para este año.</p>'}
     ${gradosUsados.length ? '' : '<p class="muted">Cree primero los cursos para poder fijar valores por grado.</p>'}</div>`;
@@ -2349,6 +2352,7 @@ function formConcepto(id) {
     <label class="field"><span>Tipo</span><select id="kTipo">${Object.entries(TIPOS_COSTO).map(([v, l]) => opt(v, l, x.tipo)).join('')}</select></label>
     <label class="field"><span>Se cobra</span><select id="kPer" onchange="document.getElementById('kMeses').hidden=this.value!=='mensual';document.getElementById('kMesU').hidden=this.value==='mensual'">${opt('unico', 'Una sola vez', x.periodicidad)}${opt('mensual', 'Cada mes (cuotas)', x.periodicidad)}</select></label>
     ${fIn('kVal', 'Valor general', x.valor, DIN)}
+    ${fIn('kSub', 'Valor con subsidio (opcional; matrícula y pensión)', x.valor_subsidio ?? '', DIN)}
     <label class="field" id="kMesU" ${x.periodicidad === 'mensual' ? 'hidden' : ''}><span>Mes en que se cobra (este cobro único vence ese mes)</span><select id="kMes">${MESES.slice(1).map((m, i) => opt(i + 1, m, x.mes_cobro)).join('')}</select></label>
     <label class="field chk"><input id="kAct" type="checkbox" ${x.activo ? 'checked' : ''}> Activo <span class="muted">(desmárquelo para dejar de cobrarlo este año sin borrar lo ya pagado)</span></label></div>
     <div id="kMeses" ${x.periodicidad === 'mensual' ? '' : 'hidden'}><h3 style="margin-top:12px">Meses en que se cobra</h3><div class="toolbar">${MESES.slice(1).map((m, i) => `<label class="chk"><input type="checkbox" class="kMesChk" value="${i + 1}" ${x.meses.includes(i + 1) ? 'checked' : ''}> ${m.slice(0, 3)}</label>`).join('')}</div></div>
@@ -2358,7 +2362,7 @@ function formConcepto(id) {
 }
 async function guardarConcepto(id) { if (dinMalEn()) return;
   const vg = {}; document.querySelectorAll('.kGr').forEach(i => { if (dinV(i) !== '') vg[i.dataset.g] = +dinV(i); });
-  const d = { nombre: vv('kNom'), tipo: vv('kTipo'), periodicidad: vv('kPer'), valor: +vv('kVal') || 0, valores_grado: vg, mes_cobro: +vv('kMes') || 2,
+  const d = { nombre: vv('kNom'), tipo: vv('kTipo'), periodicidad: vv('kPer'), valor: +vv('kVal') || 0, valores_grado: vg, valor_subsidio: vv('kSub') === '' || vv('kSub') == null || !['matricula', 'pension'].includes(vv('kTipo')) ? null : +vv('kSub'), mes_cobro: +vv('kMes') || 2,
     meses: [...document.querySelectorAll('.kMesChk:checked')].map(i => +i.value), activo: vv('kAct') };
   if (!d.nombre) return toast('Escriba el nombre del concepto');
   if (vv('kVal') === '' && !Object.keys(vg).length) return toast('Escriba el valor del concepto (si es gratis, escriba 0)');
