@@ -701,5 +701,6 @@ tr.ok-flash > td:first-child::after{content:" ✓";color:#13599C;font-weight:700
 /* v0.42.3: «Volver» en rojo, botón directo al contrato y documentos siempre en hoja blanca */
 .tb-volver,.btn.ghost.tb-volver{background:#C62828;border-color:#C62828;color:#fff}
 .tb-volver:hover{background:#A31F1F;border-color:#A31F1F;color:#fff}
-.btn-contrato{display:block;width:100%;margin-bottom:6px;white-space:nowrap}
+.btn-contrato{display:block;width:100%;max-width:170px;margin-bottom:6px;white-space:nowrap}
+.tbl select.acc{max-width:170px}
 @media screen{.modal-box .doc,.doc{background:#fff;color:#1A1A1A}.doc th,.doc td{color:#1A1A1A}.doc th{background:#EEF4FA}.doc .dh-inst,.doc .dh-t strong{color:#0B3D6E}.doc .dh-meta{color:#333}}
