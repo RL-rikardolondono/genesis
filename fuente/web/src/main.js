@@ -637,6 +637,7 @@ function mostrarApp() { $('#auth').hidden = true; $('#app').hidden = false; }
    ===================================================================== */
 const VIEWS = [
   { id: 'inicio', label: 'Inicio', ok: () => true, prep: prepInicio, fn: vInicio },
+  { id: 'matriculas', label: 'Matrículas', ok: () => veAdm(), prep: prepMatriculas, fn: vMatriculas },
   { id: 'config', label: () => isTes() && !puede('costos') ? 'Costos del año (consulta)' : 'Parametrización', ok: () => isDir() || isTes(), prep: prepConfig, fn: vConfig },
   { id: 'estudiantes', label: 'Estudiantes y matrícula', ok: isDir, prep: prepEstudiantes, fn: vEstudiantes },
   { id: 'notas', label: 'Calificaciones', ok: () => isDir() || isDoc(), prep: async () => { await prepGrupoSel(); await cargarCorrecciones(); }, fn: vNotas },
@@ -671,7 +672,7 @@ const VIEWS = [
 ];
 // Menú lateral por secciones (regla general: nada de listas largas grises)
 const MENU = [
-  { t: '', ids: ['inicio'] },
+  { t: '', ids: ['inicio', 'matriculas'] },
   { t: 'Académico', c: 'azul', ids: ['notas', 'asistencia', 'boletines', 'observador', 'piar', 'academico', 'certgrados', 'horario', 'utiles'] },
   { t: 'Campus virtual', c: 'violeta', ids: ['campus', 'gemas'] },
   { t: 'Comunicación', c: 'verde', ids: ['comunicados', 'mensajes', 'citas', 'autorizaciones', 'cronograma', 'galeria'] },
@@ -679,7 +680,7 @@ const MENU = [
   { t: 'Pagos y tienda', c: 'ambar', ids: ['pagos', 'cuenta', 'documentos', 'tienda', 'pedidos', 'docsol'] },
   { t: 'Administración', c: 'gris', ids: ['config', 'usuarios'] },
 ];
-const ICO = { certgrados: '🎓', admisiones: '🎒', matlinea: '📝', documentos: '📑', docsol: '📑', campus: '💻', gemas: '💎', inicio: '🏠', notas: '✏️', asistencia: '✅', boletines: '📄', observador: '📝', piar: '🧩', academico: '📊', horario: '🕒', utiles: '🎒', comunicados: '📢', mensajes: '💬', citas: '📅', autorizaciones: '✍️', cronograma: '🗓️', galeria: '📷', estudiantes: '🎓', familia: '🪪', contactos: '📇', excusas: '📩', pagos: '💰', cuenta: '💳', tienda: '🛍️', pedidos: '📦', config: '⚙️', usuarios: '👥' };
+const ICO = { matriculas: '📋', certgrados: '🎓', admisiones: '🎒', matlinea: '📝', documentos: '📑', docsol: '📑', campus: '💻', gemas: '💎', inicio: '🏠', notas: '✏️', asistencia: '✅', boletines: '📄', observador: '📝', piar: '🧩', academico: '📊', horario: '🕒', utiles: '🎒', comunicados: '📢', mensajes: '💬', citas: '📅', autorizaciones: '✍️', cronograma: '🗓️', galeria: '📷', estudiantes: '🎓', familia: '🪪', contactos: '📇', excusas: '📩', pagos: '💰', cuenta: '💳', tienda: '🛍️', pedidos: '📦', config: '⚙️', usuarios: '👥' };
 // Familias con pagos pendientes: solo inicio, comunicados y estado de cuenta (decisión del 18 oct 2026)
 // Revisión 20 oct: con pagos pendientes la familia solo puede ver su estado de cuenta y pagar
 const PERMITIDAS_MOROSO = ['inicio', 'cuenta', 'comunicados']; // la ficha de venta: con pagos pendientes la familia ve su estado de cuenta y los comunicados
@@ -974,6 +975,7 @@ function vInicio() {
   if (isDir()) {
     const r = resumen || {}; const pct = r.esperadas ? Math.round(r.registradas / r.esperadas * 100) : 0;
     return hola(`${saludo()}, ${esc(primero(ctx.nombre))}`, `${esc(S.k.nombre)}. Año lectivo ${S.k.anio}, periodo ${pa} en curso.`) + avisoPeriodoInicio() +
+      (veAdm() ? `<button class="mat-ini" type="button" onclick="go('matriculas')"><span class="mat-ico" aria-hidden="true">📋</span><span><strong>Matrículas ${S.k.anio + 1}</strong><small>Antiguos, nuevos, costos, contratos y cierre de año</small></span><span aria-hidden="true">›</span></button>` : '') +
       `<div class="stats">
         <div class="stat"><div class="n">${nf(r.activos ?? 0)}</div><div class="l">Estudiantes activos</div></div>
         <div class="stat"><div class="n">${r.grupos ?? 0}</div><div class="l">Grupos</div></div>
@@ -1075,7 +1077,7 @@ async function accionEst(id, a) {
   if (a === 'certificado') { const e = est(id); await guard(() => cargarGrupo(e.grupo_id)); return verDocSellado(certificado(id), 'Constancia con calificaciones', nomArchivo('Constancia con calificaciones', e), 'certificado', id, S.k.anio, { grado: grupo(e.grupo_id)?.nombre || '' }); }
   if (a === 'retiro') { await guard(() => prepDocsEst([id])); const e = est(id); return e.estado === 'Activo' ? showDocs(constanciaRetiro(id), 'Constancia de retiro', nomArchivo('Constancia de retiro', e)) : verDocSellado(constanciaRetiro(id), 'Constancia de retiro', nomArchivo('Constancia de retiro', e), 'retiro', id, S.k.anio, { fecha_retiro: e.fecha_retiro || '' }); }
   if (a === 'anteriores') return certAnteriores(id);
-  if (a === 'contrato') return generarContrato(id);
+  if (a === 'contrato') { const an = S.k.matricula_anio || 0; if (an > S.k.anio) return openModal('Contrato de matrícula y pagaré', `<p>¿De qué año?</p><div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal();generarContrato('${id}', ${S.k.anio})">${S.k.anio} (año en curso)</button><button class="btn" type="button" onclick="closeModal();generarContrato('${id}', ${an})">${an} (renovación)</button></div>`); return generarContrato(id); }
   if (a === 'retirar') return formRetiro(id);
   if (a === 'reactivar') return reactivar(id);
 }
@@ -1110,13 +1112,14 @@ function filaAcud(a, i) {
     </div></fieldset>`;
 }
 function formEst(id) {
+  const sig = !id && S.matSig, anS = S.k.anio + 1; S.matSig = false;
   const e = id ? est(id) : { tipo_doc: '', grupo_id: sel.fg || S.grupos[0]?.id, jornada: 'Mañana', situacion: 'Nuevo', pais_origen: 'Colombia', fecha_matricula: hoy(), piar: false };
   const ac = id ? acudDe(id) : [];
   if (id && !ac.length && e.acudiente_nombre) ac.push({ nombres: e.acudiente_nombre, telefono: e.acudiente_tel || '', responsable_pago: true });
   while (ac.length < 2) ac.push({});
   fotoNueva = null; setTimeout(() => cargarFotoFicha(id), 0);
-  openModal(id ? `Ficha de ${nom(e)}` : 'Matricular estudiante', `
-    <div class="ficha-foto"><div class="carnet-foto" id="fichaFoto"><span>${id ? 'Cargando…' : 'Sin foto'}</span></div>
+  openModal(id ? `Ficha de ${nom(e)}` : sig ? `Matricular estudiante nuevo ${anS}` : `Matricular estudiante en ${S.k.anio}`, `${sig ? `<div class="note">Matrícula para el año <strong>${anS}</strong>. El estudiante entra a su curso cuando se haga el Cierre de año ${S.k.anio}; ahí también se suben la foto y se imprimen el contrato y el pagaré.</div>` : !id ? `<div class="note">Esta ventana matricula en el año en curso (<strong>${S.k.anio}</strong>). Para ${anS} use <button class="linkbtn" type="button" onclick="closeModal();go('matriculas')">Matrículas</button>.</div>` : ''}
+    <div class="ficha-foto"${sig ? ' hidden' : ''}><div class="carnet-foto" id="fichaFoto"><span>${id ? 'Cargando…' : 'Sin foto'}</span></div>
       <div><strong>Foto del estudiante</strong><p class="muted" style="margin:4px 0 8px">Es la misma del carnet, la hoja de matrícula, las constancias y el boletín. Foto tipo documento, de frente y con fondo claro.</p>
       ${isDir() ? `<label class="btn ghost sm">Subir o cambiar foto<input type="file" accept="image/*" hidden onchange="elegirFotoFicha(this,'${id || ''}')"></label>` : ''}</div></div>
     <h3>Datos del estudiante</h3><div class="formgrid">
@@ -1139,7 +1142,8 @@ function formEst(id) {
       ${fTa('fMed', 'Recomendaciones médicas especiales', e.recomendaciones_medicas, 'Alergias, medicamentos, restricciones, qué hacer en caso de emergencia.')}
     </div>
     <h3 style="margin-top:14px">Matrícula</h3><div class="formgrid">
-      <label class="field"><span>Curso</span><select id="fGr">${S.grupos.map(g => opt(g.id, g.nombre, e.grupo_id)).join('')}</select></label>
+      ${sig ? `<label class="field"><span>Grado en ${anS}</span><select id="fGr"><option value="">Elija el grado</option>${[...new Set(S.grupos.map(g => g.grado))].sort((a, b) => a - b).map(g => opt(g, gradoTxt(g), '')).join('')}</select></label>`
+        : `<label class="field"><span>Curso</span><select id="fGr">${S.grupos.map(g => opt(g.id, g.nombre, e.grupo_id)).join('')}</select></label>`}
       ${fSel('fJor', 'Jornada', LISTAS.jornada, e.jornada)}${fSel('fSit', 'Situación', LISTAS.situacion, e.situacion)}
       ${fIn('fFMat', 'Fecha de matrícula', e.fecha_matricula, 'type="date"')}${fIn('fProc', 'Institución de procedencia', e.institucion_procedencia)}
     </div>
@@ -1152,7 +1156,7 @@ function formEst(id) {
       <label class="field full chk"><input id="fImg" type="checkbox" ${e.autoriza_imagen ? 'checked' : ''}> Autoriza el uso de la imagen del estudiante en fotos y videos institucionales.</label>
       ${fIn('fAutPor', 'Nombre de quien autoriza', e.autoriza_por || ac[0]?.nombres || '')}${fIn('fAutFec', 'Fecha de la autorización', e.autoriza_fecha || hoy(), 'type="date"')}
     </div>
-    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button>${puede('matricula') ? `<button class="btn" type="button" onclick="guardarEst('${id || ''}')">${id ? 'Guardar cambios' : 'Matricular'}</button>` : ''}</div>`);
+    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button>${sig ? `<button class="btn" type="button" onclick="guardarNuevoSig()">Matricular para ${anS}</button>` : puede('matricula') ? `<button class="btn" type="button" onclick="guardarEst('${id || ''}')">${id ? 'Guardar cambios' : 'Matricular'}</button>` : ''}</div>`);
 }
 function agregarAcud() { const b = $('#acudBox'); b.insertAdjacentHTML('beforeend', filaAcud({}, b.children.length)); }
 const vv = id => { const el = $('#' + id); return el ? (el.type === 'checkbox' ? el.checked : el.dataset.din !== undefined ? dinV(el) : el.value.trim()) : null; };
@@ -1193,7 +1197,7 @@ function avisoFaltan(f) {
   toast(`Falta completar: ${f.slice(0, 4).join(', ')}${f.length > 4 ? ` y ${f.length - 4} más (en rojo)` : ''}`);
 }
 const fichaIncompleta = e => OBLIG_EST.some(([, k]) => !e[k]);
-async function guardarEst(id) {
+function leerFicha() {
   const d = {
     nombres: vv('fNom'), apellidos: vv('fApe'), tipo_doc: vv('fTd'), doc: vv('fDoc'), lugar_expedicion: vv('fExp'), fnac: vv('fNac') || null,
     lugar_nacimiento: vv('fLNac'), sexo: vv('fSexo'), pais_origen: vv('fPais'), direccion: vv('fDir'), barrio: vv('fBar'), municipio: vv('fMun'),
@@ -1208,6 +1212,10 @@ async function guardarEst(id) {
     tipo_doc: f.querySelector('.aTd').value, doc: f.querySelector('.aDoc').value.trim(), telefono: f.querySelector('.aTel').value.trim(),
     email: f.querySelector('.aEmail').value.trim(), direccion: f.querySelector('.aDir').value.trim(), ocupacion: f.querySelector('.aOcu').value.trim(),
     responsable_pago: f.querySelector('.aResp').checked }));
+  return { d, acs };
+}
+async function guardarEst(id) {
+  const { d, acs } = leerFicha();
   const faltan = validarMatricula(d, acs);
   if (faltan.length) return avisoFaltan(faltan);
   d.doc = d.doc.replace(/[\s.]/g, '');
@@ -1249,6 +1257,72 @@ async function guardarEst(id) {
       render();
     }
   }
+}
+// v0.39: matrícula de un estudiante NUEVO para el año siguiente (queda «Admitida» y entra a su curso al cerrar el año)
+async function guardarNuevoSig() {
+  const { d, acs } = leerFicha(), anS = S.k.anio + 1;
+  const faltan = validarMatricula(d, acs);
+  if (faltan.length) return avisoFaltan(faltan);
+  d.doc = d.doc.replace(/[\s.]/g, '');
+  acs.forEach(a => { a.doc = a.doc.replace(/[\s.]/g, ''); a.email = a.email.toLowerCase(); });
+  const otro = S.ests.find(x => x.doc === d.doc);
+  if (otro) return toast(`${nom(otro)} ya está en la lista de estudiantes (${otro.estado.toLowerCase()}). Si es antiguo, renuévelo en Matrículas › Matricular antiguos`);
+  const grado = +d.grupo_id; delete d.grupo_id; delete d.fecha_matricula;
+  const usados = acs.filter(a => a.nombres).map(({ id, orden, ...a }) => a);
+  const r = await guard(() => q(db.rpc('admision_oficina', { p_colegio: ctx.colegio_id, p_grado: grado, p_datos: d, p_acudientes: usados })), `Matrícula ${anS} registrada`);
+  if (!r) return;
+  closeModal(); await prepMatriculas(); if (view === 'matriculas') render();
+  openModal('Matrícula registrada', `<p><strong>${esc(d.nombres.toUpperCase())} ${esc(d.apellidos.toUpperCase())}</strong> quedó matriculado(a) para ${anS} en ${esc(gradoTxt(grado))}.</p>
+    <p class="muted">Cuando haga el Cierre de año ${S.k.anio}, en Matrículas › Pasar los nuevos a su curso elige el curso; ahí se suben la foto y se imprimen el contrato, la carta de instrucciones y el pagaré.</p>
+    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal();matNuevo()">Matricular otro</button><button class="btn" type="button" onclick="closeModal()">Listo</button></div>`);
+}
+
+/* ---------- v0.39: Matrículas (un solo lugar para antiguos, nuevos, costos, contratos y cierre) ---------- */
+async function prepMatriculas() {
+  const t = sel.amt; sel.amt = 'ml'; await prepAdmisiones(); sel.amt = t || 'sol';
+  const an = S.k.anio + 1;
+  const cs = await all(() => db.from('conceptos').select('valor,valores_grado,activo').eq('colegio_id', ctx.colegio_id).eq('anio', an)).catch(() => []);
+  S.costSig = cs.filter(c => c.activo !== false).some(c => +c.valor > 0 || Object.values(c.valores_grado || {}).some(v => +v > 0));
+}
+function vMatriculas() {
+  const k = S.k, an = k.anio + 1, abierta = (k.matricula_anio || 0) === an;
+  const act = S.ests.filter(e => e.estado === 'Activo' && !(abierta && esGraduando(e)));
+  const m = Object.fromEntries((ADM.ml || []).map(x => [x.estudiante_id, x]));
+  const conf = abierta ? act.filter(e => mlEstado(m[e.id]) === 'Confirmada').length : 0;
+  const nuevos = ADM.l.filter(a => a.anio === an && !['No admitida', 'Retirada'].includes(a.estado));
+  const porCurso = ADM.l.filter(a => a.estado === 'Admitida' && a.anio <= k.anio).length;
+  const recib = ADM.l.filter(a => a.estado === 'Recibida').length;
+  const tile = (ico, t, sub, fn, extra = '') => `<button class="mat-tile ${extra}" type="button" onclick="${fn}"><span class="mat-ico" aria-hidden="true">${ico}</span><span><strong>${t}</strong><small>${sub}</small></span></button>`;
+  return head(`Matrículas ${an}`, `Todo lo de la matrícula en un solo lugar. El año en curso es ${k.anio}.`) +
+    `<div class="panel"><h2>Paso a paso</h2><ol class="mat-pasos">
+      <li class="${S.costSig ? 'hecho' : ''}">Ponga los costos de ${an} (matrícula y pensión).</li>
+      <li class="${conf ? 'hecho' : ''}">Renueve a los antiguos: búsquelo, oprima <strong>Confirmar</strong> e imprima el contrato y el pagaré.</li>
+      <li class="${nuevos.length ? 'hecho' : ''}">Matricule a los nuevos con su ficha.</li>
+      <li>Al terminar el año, haga el Cierre de año ${k.anio}: los antiguos pasan al grado siguiente y los nuevos entran a su curso.</li></ol></div>
+    <div class="mat-grid">
+      ${tile('🔁', 'Matricular antiguos', abierta ? `${conf} de ${act.length} renovados para ${an}` : `Renovar a los ${act.length} estudiantes de ${k.anio}`, 'matAntiguos()', 'principal')}
+      ${tile('➕', 'Matricular nuevos', `${pl(nuevos.length, 'estudiante nuevo registrado', 'estudiantes nuevos registrados')} para ${an}`, 'matNuevo()', 'principal')}
+      ${tile('💲', `Costos ${an}`, S.costSig ? 'Valores puestos ✓ (revíselos)' : 'Faltan los valores: póngalos antes de imprimir contratos', `sel.canio=${an};irPtab('costos')`, S.costSig ? '' : 'alerta')}
+      ${tile('📄', 'Contratos y pagarés', 'Salen al renovar o matricular. Para reimprimir: Estudiantes › Acciones', "go('estudiantes')")}
+      ${tile('🌐', 'Solicitudes por internet', recib ? `${pl(recib, 'solicitud nueva', 'solicitudes nuevas')} de familias` : 'Enlace para que las familias pidan cupo', "sel.amt='sol';go('admisiones')")}
+      ${tile('📱', 'Matrícula en línea', k.matricula_linea && abierta ? 'Abierta: las familias renuevan desde el celular' : 'Cerrada (opcional: que las familias renueven desde el celular)', "sel.amt='ml';go('admisiones')")}
+      ${porCurso ? tile('🏫', 'Pasar los nuevos a su curso', `${pl(porCurso, 'estudiante nuevo espera', 'estudiantes nuevos esperan')} su curso`, "sel.amt='sol';sel.amf='Admitida';go('admisiones')", 'alerta') : ''}
+      ${tile('🎓', `Cierre de año ${k.anio}`, 'Al final de todo: promueve a los antiguos y abre el año nuevo', "irPtab('cierre')")}
+    </div>
+    <p class="muted" style="margin-top:14px">¿Un estudiante que entra ya, en ${k.anio}? <button class="linkbtn" type="button" onclick="formEst('')">Matricular en el año en curso (${k.anio})</button></p>`;
+}
+async function matAntiguos() {
+  const an = S.k.anio + 1;
+  if ((S.k.matricula_anio || 0) !== an) {
+    if (!esRector()) return toast(`Pida al rector o a la rectora que entre a Matrículas › Matricular antiguos para empezar la renovación ${an}`);
+    const r = await guardarColegio({ matricula_anio: an }, `Renovación ${an} lista`);
+    if (!r) return;
+  }
+  sel.amt = 'ml'; sel.mlf = 'todos'; await go('admisiones');
+}
+function matNuevo() {
+  if (!S.grupos.length) return toast('Primero cree los cursos en Parametrización › Cursos');
+  S.matSig = true; formEst('');
 }
 function formRetiro(id) {
   const e = est(id);
@@ -6028,17 +6102,17 @@ const docAcud = a => a?.doc ? `${a.tipo_doc || 'CC'} ${a.doc}` : '';
 const fichaAcud = a => a?.nombres ? `<strong>${esc(a.nombres)}</strong>, mayor de edad, identificado(a) con ${esc(docAcud(a) || '__________')}, ${esc((a.parentesco || 'acudiente').toLowerCase())} del estudiante, con domicilio en ${esc(a.direccion || '__________')}, teléfono ${esc(a.telefono || '__________')}${a.email ? ` y correo ${esc(a.email)}` : ''}`
   : `<em>(codeudor, para llenar a mano)</em> ${raya('', 260)}, mayor de edad, identificado(a) con C.C. No. ${raya('', 120)}, domiciliado(a) en ${raya('', 200)}`;
 // v0.38: al matricular (o confirmar la matrícula) se ofrecen de una vez los documentos para firmar
-function ofrecerContrato(eid) {
+function ofrecerContrato(eid, anio) {
   const e = est(eid); if (!e || !(puede('matricula') || vePagos()) || e.estado !== 'Activo') return;
-  openModal('Documentos para firmar la matrícula', `<p>La matrícula de <strong>${esc(nom(e))}</strong> quedó registrada. Imprima y haga firmar:</p>
+  openModal('Documentos para firmar la matrícula', `<p>La matrícula${+anio > S.k.anio ? ` ${anio}` : ''} de <strong>${esc(nom(e))}</strong> quedó registrada. Imprima y haga firmar:</p>
     <ol><li><strong>Contrato de matrícula</strong> (firman el colegio, el padre, madre o acudiente y el codeudor).</li>
     <li><strong>Carta de instrucciones del pagaré</strong> (firman el deudor y el codeudor).</li>
     <li><strong>Pagaré</strong> (firman el deudor y el codeudor con su huella; el valor y la fecha de vencimiento quedan en blanco, como lo exige la carta de instrucciones).</li></ol>
     <p class="muted">Todo sale lleno con los datos de la ficha de matrícula. Si falta un dato, corríjalo en la ficha y vuelva a generar los documentos.</p>
-    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Después</button><button class="btn" type="button" onclick="closeModal();generarContrato('${eid}')">Ver e imprimir los documentos</button></div>`);
+    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Después</button><button class="btn" type="button" onclick="closeModal();generarContrato('${eid}', ${+anio || 0})">Ver e imprimir los documentos</button></div>`);
 }
 window.ofrecerContrato = ofrecerContrato;
-async function generarContrato(eid) {
+async function generarContrato(eid, anio) {
   const e = est(eid); if (!e) return;
   if (!(puede('matricula') || vePagos() || (isAcud() && mlAbiertaFam() && eid === propio()))) return toast('No tiene permiso para generar contratos');
   if (e.estado !== 'Activo') return toast('El contrato se genera para estudiantes activos');
@@ -6047,7 +6121,7 @@ async function generarContrato(eid) {
   if (!ac.length || !ac[0].nombres || !ac[0].doc) return toast('Antes de generar el contrato registre en la ficha del estudiante al menos un acudiente con nombre y documento');
   toast('Preparando el contrato…');
   const r = await guard(async () => {
-    const d = await q(db.rpc('contrato_datos', { p_est: eid }));
+    const d = await q(db.rpc('contrato_datos', +anio ? { p_est: eid, p_anio: +anio } : { p_est: eid }));
     const ca = await q(db.from('costos_anio').select('*').eq('colegio_id', ctx.colegio_id).eq('anio', d.anio || S.k.anio)).catch(() => []);
     return { d, ca: ca[0] || {} };
   });
@@ -6835,7 +6909,7 @@ function admStaffHTML() {
       : '<p class="muted">Marque «Admisiones abiertas» y guarde para obtener el enlace.</p>'}</div>
     <div class="panel"><div class="tabs" role="tablist">${[['abiertas', 'En proceso'], ['Matriculada', 'Matriculadas'], ['No admitida', 'No admitidas'], ['Retirada', 'Retiradas'], ['todas', 'Todas']].map(([x, t]) => `<button type="button" role="tab" aria-selected="${f === x}" onclick="sel.amf='${x}';render()">${t}</button>`).join('')}</div>
     ${l.length ? `<div class="tbl fija-der"><table><thead><tr><th>Aspirante</th><th>Grado</th><th>Acudiente</th><th>Estado</th><th></th></tr></thead><tbody>${l.map(a => { const c = a.acudientes?.[0] || {}; return `<tr>
-      <td><strong>${esc(a.datos.nombres)} ${esc(a.datos.apellidos)}</strong><br><span class="muted">${esc(a.datos.tipo_doc)} ${esc(a.datos.doc)} · enviada el ${fmtF(a.creado_en)}</span></td>
+      <td><strong>${esc(a.datos.nombres)} ${esc(a.datos.apellidos)}</strong><br><span class="muted">${esc(a.datos.tipo_doc)} ${esc(a.datos.doc)} · ${a.origen === 'oficina' ? 'matriculado(a) en la oficina' : 'enviada'} el ${fmtF(a.creado_en)}</span></td>
       <td>${esc(gradoTxt(a.grado))} ${a.anio}</td><td>${esc(c.nombres || '')}<br><span class="muted">${esc(c.telefono || '')}</span></td>
       <td>${admChip(a.estado)}${a.entrevista && a.estado === 'Entrevista' ? `<br><span class="muted">${esc(fhTxt2(a.entrevista))}</span>` : ''}</td>
       <td><button class="btn ghost sm" type="button" onclick="verAdmision('${a.id}')">Ver</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="empty">No hay solicitudes en esta lista.</p>'}</div>`;
@@ -6902,9 +6976,9 @@ function mlStaffHTML() {
       <label class="field"><span>Fecha límite (opcional)</span><input type="date" id="mlHa" value="${k.matricula_hasta || ''}" ${rec ? '' : 'disabled'}></label>
       ${rec ? '<button class="btn" type="button" onclick="guardarMlCfg()">Guardar</button>' : '<span class="muted">Solo el rector o la rectora la abren o la cierran.</span>'}</div></div>
     ${k.matricula_anio ? `<div class="panel"><div class="tabs" role="tablist">${[['todos', `Todos (${act.length})`], ['Sin empezar', `Sin empezar (${cnt('Sin empezar')})`], ['Datos actualizados', `Datos actualizados (${cnt('Datos actualizados')})`], ['Contrato aceptado', `Por confirmar (${cnt('Contrato aceptado')})`], ['Confirmada', `Confirmadas (${cnt('Confirmada')})`]].map(([x, t]) => `<button type="button" role="tab" aria-selected="${f === x}" onclick="sel.mlf='${x}';render()">${t}</button>`).join('')}</div>
-    <div class="toolbar"><button class="btn ghost sm" type="button" onclick="exportarMl()">Descargar lista (CSV)</button></div>
-    ${l.length ? `<div class="tbl fija-der"><table><thead><tr><th>Estudiante</th><th>Curso</th><th>Datos</th><th>Contrato</th><th>Estado</th><th></th></tr></thead><tbody>${l.map(e => { const x = m[e.id], s = mlEstado(x); return `<tr>
-      <td><strong>${esc(nom(e))}</strong></td><td>${esc(grupo(e.grupo_id)?.nombre || '')}</td>
+    <div class="toolbar"><input type="search" placeholder="Buscar estudiante por nombre o documento" oninput="filtrarFilas(this.value)" style="flex:1;min-width:220px"><button class="btn ghost sm" type="button" onclick="exportarMl()">Descargar lista (CSV)</button></div>
+    ${l.length ? `<div class="tbl fija-der"><table><thead><tr><th>Estudiante</th><th>Curso</th><th>Datos</th><th>Contrato</th><th>Estado</th><th></th></tr></thead><tbody>${l.map(e => { const x = m[e.id], s = mlEstado(x); return `<tr class="fila-busca" data-n="${esc((nom(e) + ' ' + (e.doc || '')).toLowerCase())}">
+      <td><strong>${esc(nom(e))}</strong><br><span class="muted">${esc(e.doc || '')}</span></td><td>${esc(grupo(e.grupo_id)?.nombre || '')}</td>
       <td>${x?.datos_en ? `✓ ${fmtF(x.datos_en)}<br><span class="muted">${esc(x.datos_por || '')}</span>` : '<span class="muted">—</span>'}</td>
       <td>${x?.contrato_en ? `✓ ${fmtF(x.contrato_en)}<br><span class="muted">${esc(x.firma_nombre || '')} · ${esc(x.firma_doc || '')}</span>` : '<span class="muted">—</span>'}</td>
       <td>${s === 'Confirmada' ? `<span class="ok">Confirmada</span><br><span class="muted">${esc(x.confirmada_por || '')} · ${fmtF(x.confirmada_en)}</span>` : esc(s)}${x?.observacion ? `<br><span class="muted">${esc(x.observacion)}</span>` : ''}</td>
@@ -6928,7 +7002,7 @@ async function confirmarMl(eid, ok) {
   const r = await guard(() => q(db.rpc('ml_confirmar', { p_est: eid, p_ok: ok, p_obs: obs })), ok ? 'Matrícula confirmada' : 'Confirmación quitada');
   if (r === undefined) return;
   await prepAdmisiones(); render();
-  if (ok) setTimeout(() => ofrecerContrato(eid), 300);
+  if (ok) setTimeout(() => ofrecerContrato(eid, S.k.matricula_anio), 300);
 }
 function exportarMl() {
   const m = Object.fromEntries((ADM.ml || []).map(x => [x.estudiante_id, x]));
