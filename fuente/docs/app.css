@@ -685,3 +685,14 @@ input.din-mal{border-color:var(--red,#B42318)!important;background:#FDF0EE}
 /* v0.36: fila recién guardada (celular): verde un momento con ✓, sin tapar nada */
 tr.ok-flash > td{background:#E8F1FA!important;transition:background .3s}
 tr.ok-flash > td:first-child::after{content:" ✓";color:#13599C;font-weight:700}
+/* v0.39: Matrículas */
+.mat-ini{display:flex;align-items:center;gap:14px;width:100%;text-align:left;margin:0 0 16px;padding:16px 18px;border-radius:14px;border:2px solid var(--pencil,#1866B0);background:var(--surface,#fff);color:inherit;cursor:pointer;font:inherit;box-shadow:var(--sombra)}
+.mat-ini strong{display:block;font-size:1.15rem}.mat-ini small{display:block;color:var(--muted,#5D6B78)}.mat-ini>span:last-child{margin-left:auto;font-size:1.6rem;opacity:.7}
+.mat-ico{font-size:1.9rem;line-height:1}
+.mat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.mat-tile{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:16px;border-radius:14px;border:1px solid var(--line);background:var(--surface,#fff);color:inherit;font:inherit;cursor:pointer;box-shadow:var(--sombra)}
+.mat-tile:hover,.mat-ini:hover{border-color:var(--pencil,#1866B0)}
+.mat-tile strong{display:block;font-size:1.05rem;margin-bottom:2px}.mat-tile small{display:block;color:var(--muted,#5D6B78);line-height:1.35}
+.mat-tile.principal{border:2px solid var(--pencil,#1866B0)}.mat-tile.principal strong{font-size:1.2rem}
+.mat-tile.alerta{border-color:#D9A441}
+.mat-pasos{margin:0;padding-left:22px;line-height:1.7}.mat-pasos li.hecho{color:var(--muted,#5D6B78)}.mat-pasos li.hecho::marker{content:"✓  "}
