@@ -1899,10 +1899,10 @@ async function prepDocsEst(ids, conContactos) {
   faltan.forEach(id => contEst[id] = []);
   for (const part of chunks(faltan, 80)) (await all(() => db.from('contactos_est').select('*').in('estudiante_id', part).order('estudiante_id').order('creado_en').order('id'))).forEach(c => contEst[c.estudiante_id].push(c));
 }
-function hojaMatricula(eid) {
-  const e = est(eid), g = grupo(e.grupo_id), ac = acudDe(eid);
+function hojaMatricula(eid, h) {   // v0.43.5: h = fila del historial cuando es el libro de un año cerrado
+  const e = est(eid), g = h ? { nombre: h.grupo_nombre } : grupo(e.grupo_id), ac = acudDe(eid);
   const ce = (contEst[eid] || []).filter(c => c.activo !== false);
-  return `<section class="doc compacta">${docHead('Hoja de matrícula', `Año lectivo ${S.k.anio}<br>Folio ${e.folio} · Matrícula ${esc(e.matricula || '')}`)}
+  return `<section class="doc compacta">${docHead('Hoja de matrícula', `Año lectivo ${h?.anio || S.k.anio}<br>Folio ${e.folio} · Matrícula ${esc(e.matricula || '')}`)}
   ${fotoDoc(eid)}<h3 style="color:#0B508B;margin:0 0 6px">Datos del estudiante</h3>
   <div class="dgrid">${dato('Apellidos', e.apellidos)}${dato('Nombres', e.nombres)}${dato('Documento', `${e.tipo_doc} ${e.doc}`)}
     ${dato('Lugar de expedición', e.lugar_expedicion)}${dato('Fecha de nacimiento', fmtF(e.fnac))}${dato('Lugar de nacimiento', e.lugar_nacimiento)}
@@ -1929,14 +1929,32 @@ function textoAutorizacion(e, ac) {
   const quien = e.autoriza_por || ac?.[0]?.nombres || 'El acudiente';
   return `En cumplimiento de la Ley 1581 de 2012 y el Decreto 1377 de 2013, ${quien}, en calidad de acudiente de ${nom(e)}, autoriza a ${S.k.nombre} como responsable del tratamiento para recolectar, almacenar, usar y actualizar los datos personales del estudiante y de su familia, incluidos los datos sensibles de salud, con fines exclusivamente académicos, administrativos, de inclusión y de bienestar. Los datos no se entregarán a terceros salvo obligación legal (por ejemplo, el reporte al SIMAT). El titular puede conocer, actualizar, rectificar y solicitar la supresión de sus datos ante la secretaría académica.${S.k.politica_datos ? ' Política de tratamiento de datos: ' + S.k.politica_datos : ''}`;
 }
-async function libroMatricula() {
-  const l = S.ests.filter(e => e.estado !== 'Graduado').sort((a, b) => a.folio - b.folio);
-  toast('Preparando el libro de matrícula…');
+// v0.43.5: el libro de cada año lleva solo a los matriculados de ese año (no a los antiguos que aún no se matriculan);
+// los años cerrados salen del historial del colegio
+async function libroMatricula(anio) {
+  if (!anio) {
+    const cerr = (await q(db.from('anios_cerrados').select('anio').eq('colegio_id', ctx.colegio_id).order('anio', { ascending: false })).catch(() => [])).map(x => x.anio).filter(a => a < S.k.anio);
+    if (!cerr.length) return libroMatricula(S.k.anio);
+    return openModal('Libro de matrícula', `<p>¿De qué año?</p><div class="toolbar">${[S.k.anio, ...cerr].map(a => `<button class="btn${a === S.k.anio ? '' : ' ghost'}" type="button" onclick="closeModal();libroMatricula(${a})">${a}</button>`).join('')}</div>`);
+  }
+  let l, hist = {};
+  if (anio === S.k.anio) {
+    l = S.ests.filter(e => !e.control && (e.estado === 'Activo' || (e.estado === 'Retirado' && (e.fecha_retiro || '') >= `${anio}-01-01`))).sort((a, b) => a.folio - b.folio);
+  } else {
+    const h = await guard(() => all(() => db.from('historial').select('*').eq('colegio_id', ctx.colegio_id).eq('anio', anio).order('estudiante_id')));
+    if (!h) return;
+    h.forEach(x => { hist[x.estudiante_id] = x; });
+    l = S.ests.filter(e => hist[e.id] && !e.control).sort((a, b) => a.folio - b.folio);
+  }
+  if (!l.length) return toast(`No hay estudiantes matriculados en ${anio}`);
+  toast(`Preparando el libro de matrícula ${anio}…`);
   if (!(await guard(async () => { await prepDocsEst(l.map(e => e.id), true); return true; }))) return;
-  const indice = `<section class="doc">${docHead('Libro de matrícula', `Año lectivo ${S.k.anio}`)}<table><thead><tr><th>Folio</th><th>Matrícula</th><th>Estudiante</th><th>Documento</th><th>Curso</th><th>Estado</th></tr></thead><tbody>
-    ${l.map(e => `<tr><td>${e.folio}</td><td>${esc(e.matricula || '')}</td><td>${esc(e.apellidos)} ${esc(e.nombres)}</td><td>${e.tipo_doc} ${esc(e.doc)}</td><td>${esc(grupo(e.grupo_id)?.nombre || '')}</td><td>${e.estado}</td></tr>`).join('')}</tbody></table>
+  const cur = e => hist[e.id] ? hist[e.id].grupo_nombre || '' : grupo(e.grupo_id)?.nombre || '';
+  const edo = e => hist[e.id] ? hist[e.id].resultado : e.estado;
+  const indice = `<section class="doc">${docHead('Libro de matrícula', `Año lectivo ${anio} · ${pl(l.length, 'estudiante', 'estudiantes')}`)}<table><thead><tr><th>Folio</th><th>Matrícula</th><th>Estudiante</th><th>Documento</th><th>Curso</th><th>Estado</th></tr></thead><tbody>
+    ${l.map(e => `<tr><td>${e.folio}</td><td>${esc(e.matricula || '')}</td><td>${esc(e.apellidos)} ${esc(e.nombres)}</td><td>${e.tipo_doc} ${esc(e.doc)}</td><td>${esc(cur(e))}</td><td>${esc(edo(e))}</td></tr>`).join('')}</tbody></table>
     ${firmas([tRec(), S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
-  showDocs(indice + l.map(e => hojaMatricula(e.id)).join(''), 'Libro de matrícula', `Libro de matrícula ${S.k.anio}`);
+  showDocs(indice + l.map(e => hojaMatricula(e.id, hist[e.id])).join(''), 'Libro de matrícula', `Libro de matrícula ${anio}`);
 }
 async function ultimoAnioHist(eid) { const h = await q(db.from('historial').select('anio').eq('estudiante_id', eid).order('anio', { ascending: false }).limit(1)).catch(() => []); return h[0]?.anio || null; }
 function constancia(eid, anioDoc) {
