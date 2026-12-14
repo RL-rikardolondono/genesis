@@ -780,7 +780,7 @@ function barraSup() {
     <button class="btn ghost sm" type="button" onclick="go('inicio')" ${view === 'inicio' ? 'aria-current="page"' : ''}>Inicio</button>
     ${isFam() || atiende() || manejaPagos() ? `<button class="btn ghost sm tb-avisos" type="button" onclick="verAvisos()" title="Avisos" aria-label="Avisos"><span aria-hidden="true">🔔</span>${totalNov() ? `<span class="badge">${totalNov()}</span>` : ''}</button>` : ''}
     <button class="btn ghost sm tb-perfil" type="button" onclick="elegirPerfil()" title="Cambiar de perfil o de colegio"><span class="muted tb-l">Usted está como</span> <span class="rol-chip rol-${ctx.rol}">${per}</span><span class="tb-l">${S?.k?.demo ? ' <span class="tag">Demostración</span>' : ''}</span> <span aria-hidden="true">▾</span></button>
-    ${(isDir() || isDoc() || isTes()) && !ctx._prev && !S?.k?.demo ? `<button class="btn ghost sm" type="button" onclick="verComoEst()" title="Ver la app como la ve un estudiante del curso"><span aria-hidden="true">👁</span><span class="tb-l"> Ver como estudiante</span></button>` : ''}
+    ${false && (isDir() || isDoc() || isTes()) && !ctx._prev && !S?.k?.demo ? `<button class="btn ghost sm" type="button" onclick="verComoEst()" title="Ver la app como la ve un estudiante del curso"><span aria-hidden="true">👁</span><span class="tb-l"> Ver como estudiante</span></button>` : ''}
     <button class="btn ghost sm tb-salir" type="button" onclick="salirApp()"><span class="tb-l">${S?.k?.demo ? 'Salir de la demostración' : 'Cerrar sesión'}</span><span class="tb-s">Salir</span></button></div>`;
 }
 function elegirPerfil() {
