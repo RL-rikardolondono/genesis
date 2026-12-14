@@ -6205,7 +6205,7 @@ function ofrecerContrato(eid, anio) {
 window.ofrecerContrato = ofrecerContrato;
 async function generarContrato(eid, anio) {
   const e = est(eid); if (!e) return;
-  if (!(puede('matricula') || vePagos() || (isAcud() && mlAbiertaFam() && eid === propio()))) return toast('No tiene permiso para generar contratos');
+  if (isFam() || !(puede('matricula') || vePagos())) return toast('El contrato es un documento del colegio: lo genera la secretaría o la tesorería');   // v0.43.8: las familias no ven ni descargan el contrato
   if (e.estado !== 'Activo') return toast('El contrato se genera para estudiantes activos');
   // siempre frescos y completos (Pagos y cartera carga solo algunas columnas de los acudientes)
   const ac = await q(db.from('acudientes').select('*').eq('estudiante_id', eid).order('orden')).catch(() => []);
@@ -7061,7 +7061,7 @@ function mlStaffHTML() {
   const m = Object.fromEntries((ADM.ml || []).map(x => [x.estudiante_id, x])), f = sel.mlf || 'todos';
   const cnt = s => act.filter(e => mlEstado(m[e.id]) === s).length;
   const l = act.filter(e => f === 'todos' || mlEstado(m[e.id]) === f);
-  return `<div class="panel"><h2>Matrícula en línea</h2><p class="muted">Las familias de los estudiantes activos actualizan los datos, revisan y aceptan el contrato de matrícula desde su celular, y la secretaría confirma. El pagaré se sigue firmando en físico; el pago de la matrícula se hace por Estado de cuenta.</p>
+  return `<div class="panel"><h2>Matrícula en línea</h2><p class="muted">Las familias de los estudiantes activos actualizan los datos desde su celular y se comprometen a firmar en el colegio; la secretaría confirma. El contrato, la carta de instrucciones y el pagaré son documentos del colegio: las familias no los ven ni los descargan, se firman en físico. El pago de la matrícula se hace por Estado de cuenta.</p>
     <div class="toolbar"><label class="chk"><input type="checkbox" id="mlAb" ${k.matricula_linea ? 'checked' : ''} ${rec ? '' : 'disabled'}> Matrícula en línea abierta</label>
       <label class="field"><span>Año que se matricula</span><select id="mlAn" ${rec ? '' : 'disabled'}>${[k.anio, k.anio + 1].map(a => opt(a, a, an)).join('')}</select></label>
       <label class="field"><span>Fecha límite (opcional)</span><input type="date" id="mlHa" value="${k.matricula_hasta || ''}" ${rec ? '' : 'disabled'}></label>
@@ -7124,12 +7124,12 @@ function vMlFam() {
       ${ML.acs.map(a => `<fieldset class="adm-acud"><legend>${esc(a.nombres)}${a.parentesco ? ` (${esc(a.parentesco.toLowerCase())})` : ''}</legend><div class="formgrid" data-acud="${a.id}">
         ${fi('mlAT' + a.id, 'Celular', a.telefono, 'class="mlAT"')}${fi('mlAE' + a.id, 'Correo', a.email, 'type="email"')}${fi('mlAD' + a.id, 'Dirección', a.direccion)}${fi('mlAO' + a.id, 'Ocupación', a.ocupacion)}</div></fieldset>`).join('')}
       <div class="toolbar"><button class="btn" type="button" onclick="guardarMlDatos()">${m?.datos_en ? 'Guardar cambios' : 'Guardar y seguir'}</button>${m?.datos_en ? ` <span class="muted">Actualizados el ${fmtF(m.datos_en)}</span>` : ''}</div>`) +
-    paso(2, 'Revise y acepte el contrato de matrícula', !!m?.contrato_en, !m?.datos_en ? '<p class="muted">Primero guarde los datos (paso 1).</p>'
-      : m.contrato_en ? `<p>Aceptado por <strong>${esc(m.firma_nombre)}</strong> (documento ${esc(m.firma_doc)}) el ${fmtF(m.contrato_en)}. <button class="linkbtn" type="button" onclick="generarContrato('${e.id}')">Ver el contrato</button></p>`
-      : `<p><button class="btn ghost" type="button" onclick="generarContrato('${e.id}')">Ver el contrato</button></p>
+    paso(2, 'Compromiso de firma en el colegio', !!m?.contrato_en, !m?.datos_en ? '<p class="muted">Primero guarde los datos (paso 1).</p>'
+      : m.contrato_en ? `<p>Compromiso registrado por <strong>${esc(m.firma_nombre)}</strong> (documento ${esc(m.firma_doc)}) el ${fmtF(m.contrato_en)}. El contrato, la carta de instrucciones y el pagaré se firman en el colegio.</p>`
+      : `<p class="muted">El contrato de matrícula es un documento del colegio: se lee y se firma en el colegio, junto con la carta de instrucciones y el pagaré.</p>
         <div class="formgrid">${fi('mlFN', 'Su nombre completo', ML.acs[0]?.nombres || '')}${fi('mlFD', 'Su número de documento', '', 'inputmode="numeric"')}</div>
-        <label class="chk"><input type="checkbox" id="mlAcepto"> He leído el contrato de matrícula y lo acepto. Entiendo que el pagaré y la carta de instrucciones se firman en físico en el colegio.</label>
-        <div class="toolbar"><button class="btn" type="button" onclick="aceptarMlContrato()">Aceptar el contrato</button></div>`) +
+        <label class="chk"><input type="checkbox" id="mlAcepto"> Me comprometo a firmar en el colegio el contrato de matrícula, la carta de instrucciones y el pagaré.</label>
+        <div class="toolbar"><button class="btn" type="button" onclick="aceptarMlContrato()">Registrar compromiso</button></div>`) +
     paso(3, 'Pago y confirmación del colegio', s === 'Confirmada', `<p>${s === 'Confirmada' ? 'El colegio confirmó la matrícula.' : m?.contrato_en ? 'Listo: la secretaría revisará y confirmará la matrícula.' : 'Cuando termine los pasos 1 y 2, la secretaría confirma la matrícula.'}
       Pague la matrícula en <button class="linkbtn" type="button" onclick="go('cuenta')">Estado de cuenta</button>.</p>`);
 }
@@ -7146,8 +7146,8 @@ async function guardarMlDatos() {
   await prepMlFam(); render();
 }
 async function aceptarMlContrato() {
-  if (!$('#mlAcepto').checked) return toast('Marque la casilla para aceptar el contrato');
-  const r = await guard(() => q(db.rpc('ml_contrato', { p_est: propio(), p_nombre: $('#mlFN').value, p_doc: $('#mlFD').value })), 'Contrato aceptado. La secretaría confirmará la matrícula.');
+  if (!$('#mlAcepto').checked) return toast('Marque la casilla del compromiso de firma');
+  const r = await guard(() => q(db.rpc('ml_contrato', { p_est: propio(), p_nombre: $('#mlFN').value, p_doc: $('#mlFD').value })), 'Compromiso registrado. Firme los documentos en el colegio; la secretaría confirmará la matrícula.');
   if (r === undefined) return;
   await prepMlFam(); render();
 }
