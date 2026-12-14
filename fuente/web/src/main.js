@@ -1148,7 +1148,7 @@ function formEst(id) {
       ${fSel('fJor', 'Jornada', LISTAS.jornada, e.jornada)}${fSel('fSit', 'Situación', LISTAS.situacion, e.situacion)}
       ${fIn('fFMat', 'Fecha de matrícula', e.fecha_matricula, 'type="date"')}${fIn('fProc', 'Institución de procedencia', e.institucion_procedencia)}
     </div>
-    ${(ant || (!id && !sig)) && (S.subCfg || []).length ? `<label class="field full chk" style="margin-top:10px;padding:10px;border:2px solid var(--pencil,#1866B0);border-radius:10px"><input id="fSub" type="checkbox"> <strong>Aplica subsidio del colegio</strong> <span class="muted">(${S.subCfg.map(c => `${esc(c.nombre.toLowerCase())} ${cop(c.valor_subsidio)}`).join(' · ')}; queda en el contrato y en la cartera)</span></label>` : ''}
+    ${ant || (!id && !sig) ? subsidioHTML() : ''}
     <h3 style="margin-top:14px">Acudientes</h3><div id="acudBox">${ac.map(filaAcud).join('')}</div>
     <button class="btn ghost sm" type="button" onclick="agregarAcud()">Agregar otro acudiente</button>
     <h3 style="margin-top:14px">Autorización de datos personales</h3>
@@ -1217,7 +1217,8 @@ function leerFicha() {
   return { d, acs };
 }
 async function guardarEst(id, ant) {
-  const { d, acs } = leerFicha(), conSub = !!$('#fSub')?.checked;
+  const { d, acs } = leerFicha(), conSub = !!$('#fSub')?.checked, subV = {};
+  if (conSub) { for (const [k, id] of [['matricula', 'fSubM'], ['pension', 'fSubP']]) { const el = $('#' + id); if (!el) continue; const v = dinV(el); if (v === 'NaN') return toast('Revise el valor con subsidio'); if (v === '') return toast('Escriba el valor con subsidio de la ' + (k === 'matricula' ? 'matrícula' : 'pensión') + ' o desmarque «Aplica subsidio»'); subV[k] = +v; } }
   if (ant) d.estado = 'Activo';
   // la matrícula de un año no puede tener fecha del año anterior (generaría cobros de ese año)
   if ((ant || !id) && d.fecha_matricula && d.fecha_matricula < `${S.k.anio}-01-01`) d.fecha_matricula = `${S.k.anio}-01-01`;
@@ -1251,7 +1252,7 @@ async function guardarEst(id, ant) {
   if (!id && fotoNueva) { const fo = fotoNueva; fotoNueva = null; await guard(async () => { await q(db.from('fotos_est').upsert({ estudiante_id: r.id, foto: fo }, { onConflict: 'estudiante_id' })); fotoEst[r.id] = fo; return true; }); }
   S.acud = await all(() => db.from('acudientes').select('*').eq('colegio_id', ctx.colegio_id).order('orden'));
   closeModal(); render();
-  if ((!id || ant) && conSub) { const n = await guard(() => q(db.rpc('subsidio_aplicar', { p_est: r.id }))); if (n) toast(`Subsidio asignado a ${nom(r)}`); }
+  if ((!id || ant) && conSub) { const n = await guard(() => q(db.rpc('subsidio_aplicar', { p_est: r.id, p_valores: subV }))); if (n) toast(`Subsidio asignado a ${nom(r)}`); }
   if (!id || ant) setTimeout(() => ofrecerContrato(r.id), 300);
   // v0.34: si un acudiente de la ficha ya tiene cuenta de familia en el colegio (otro hijo), se ofrece darle acceso a este estudiante también
   if (!id) {
@@ -1284,7 +1285,17 @@ async function guardarNuevoSig() {
 }
 
 /* ---------- v0.39: Matrículas (un solo lugar para antiguos, nuevos, costos, contratos y cierre) ---------- */
-async function cargarSubCfg() { S.subCfg = await all(() => db.from('conceptos').select('nombre,tipo,valor_subsidio').eq('colegio_id', ctx.colegio_id).eq('anio', S.k.anio).eq('activo', true).not('valor_subsidio', 'is', null)).catch(() => []); }
+async function cargarSubCfg() { S.subCfg = await all(() => db.from('conceptos').select('nombre,tipo,valor,valor_subsidio').eq('colegio_id', ctx.colegio_id).eq('anio', S.k.anio).eq('activo', true).in('tipo', ['matricula', 'pension'])).catch(() => []); }
+// v0.41: subsidio al matricular, con los valores de Parametrización ya escritos y la opción de poner otros
+function subsidioHTML() {
+  const c = t => (S.subCfg || []).find(x => x.tipo === t);
+  const m = c('matricula'), p = c('pension'); if (!m && !p) return '';
+  const fi = (id, l, x) => x ? `<label class="field"><span>${l} (normal ${cop(x.valor)})</span><input ${DIN} id="${id}" value="${x.valor_subsidio ?? ''}" placeholder="Valor con subsidio"></label>` : '';
+  return `<div style="margin-top:12px;padding:12px;border:2px solid var(--pencil,#1866B0);border-radius:10px">
+    <label class="chk"><input id="fSub" type="checkbox" onchange="document.getElementById('fSubV').hidden=!this.checked"> <strong>Aplica subsidio del colegio</strong></label>
+    <div id="fSubV" hidden><p class="muted" style="margin:6px 0">Valores con subsidio de Parametrización › Costos. Puede escribir otros para este estudiante. Quedan en el contrato y en la cartera.</p>
+    <div class="formgrid">${fi('fSubM', 'Matrícula con subsidio', m)}${fi('fSubP', 'Pensión mensual con subsidio', p)}</div></div></div>`;
+}
 async function prepMatriculas() { await cargarSubCfg();
   const t = sel.amt; sel.amt = 'ml'; await prepAdmisiones(); sel.amt = t || 'sol';
   const an = anMat();
