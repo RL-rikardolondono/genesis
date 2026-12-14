@@ -1323,6 +1323,8 @@ function vMatriculas() {
   return head(`Matrículas ${an}`, `Todo lo de la matrícula en un solo lugar. El año en curso es ${k.anio}.`) +
     `<div class="panel"><h2>Paso a paso</h2><ol class="mat-pasos">${pasos.map(([h, t]) => `<li class="${h ? 'hecho' : ''}">${t}</li>`).join('')}</ol></div>
     <div class="mat-grid">
+      ${!pre ? tile('✅', `Estudiantes matriculados ${k.anio}`, `${pl(act.length, 'estudiante matriculado', 'estudiantes matriculados')} · ver la lista, ficha y contrato`, "sel.fe='Activo';sel.fg='';sel.q='';go('estudiantes')", 'principal') : ''}
+      ${!pre ? tile('⏳', 'Antiguos por matricular', pend.length ? `${pl(pend.length, 'estudiante espera', 'estudiantes esperan')}: Matricular o Retirar` : 'Ya no queda ninguno por matricular', 'matAntiguos()', pend.length ? 'alerta' : '') : ''}
       ${tile('🔁', 'Matricular antiguos', pre ? (abierta ? `${conf} de ${act.length} renovados para ${an}` : `Renovar a los ${act.length} estudiantes de ${k.anio}`) : `${pend.length} por matricular · ${act.length} ya matriculados`, 'matAntiguos()', 'principal')}
       ${tile('➕', 'Matricular nuevos', pre ? `${pl(nuevos.length, 'estudiante nuevo registrado', 'estudiantes nuevos registrados')} para ${an}` : 'Ficha nueva; salen de una vez el contrato y el pagaré', 'matNuevo()', 'principal')}
       ${tile('💲', `Costos ${an}`, S.costSig ? 'Valores puestos ✓ (revíselos)' : 'Faltan los valores: póngalos antes de imprimir contratos', `sel.canio=${an};irPtab('costos')`, S.costSig ? '' : 'alerta')}
