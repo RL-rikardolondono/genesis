@@ -231,6 +231,8 @@ const ROL_DESC = { rector: 'Ve y administra todo: matrícula, calificaciones, pa
   docente: 'Sus cursos: califica, toma asistencia, escribe observaciones y envía comunicados a sus grupos.',
   acudiente: 'Información de sus hijos: comunicados, horario, excusas, estado de cuenta, calificaciones y boletines.',
   estudiante: 'Su campus virtual (clases, tareas y cuestionarios), gemas, horario, comunicados y calificaciones.' };
+const tRec = () => S?.k?.titulo_rector || 'Rector(a)';   // v0.43: «Director(a)» en colegios sin bachillerato
+const rolLbl = m => m?.cargo || ROL_TXT[m?.rol] || m?.rol || '';   // v0.43: nombre del cargo propio
 const ROL_TXT = { rector: 'Rector(a)', coordinador: 'Coordinador(a)', secretaria: 'Secretaría', tesoreria: 'Tesorería', docente: 'Docente', acudiente: 'Acudiente', estudiante: 'Estudiante' };
 const PAGOS_ROLES = ['rector', 'secretaria', 'tesoreria'];
 const NIVELES = { preescolar: 'Preescolar', primaria: 'Primaria', secundaria: 'Básica secundaria', media: 'Media', ciclos: 'Bachillerato por ciclos (CLEI)' };
@@ -586,7 +588,7 @@ async function arrancar() {
   me = sess.user;
   superadmin = !!(await guard(() => q(db.rpc('soy_superadmin'))));
   ctxs = (await guard(() => all(() => db.from('miembros')
-    .select('id,rol,colegio_id,estudiante_id,nombre,activo,colegios(nombre,ciudad,telefono,demo),estudiantes(nombres,apellidos)')
+    .select('id,rol,cargo,colegio_id,estudiante_id,nombre,activo,colegios(nombre,ciudad,telefono,demo),estudiantes(nombres,apellidos)')
     .eq('user_id', me.id).eq('activo', true).order('id')))) || [];
   ctxs = ctxs.filter(m => m.colegios).sort((x, y) => (x.colegios.demo ? 1 : 0) - (y.colegios.demo ? 1 : 0));   // v0.42.2: los colegios reales primero; la demo nunca abre por defecto
   if (store.get('verif')) { authMode = 'verificar'; return authScreen(); }   // v0.25: verificación de un documento
@@ -601,7 +603,7 @@ async function arrancar() {
   await entrarContexto(ctx.id);
 }
 function ctxLabel(m) {
-  const base = `${m.colegios.nombre} · ${ROL_TXT[m.rol]}`;
+  const base = `${m.colegios.nombre} · ${rolLbl(m)}`;
   return m.estudiantes ? `${base} de ${m.estudiantes.nombres}` : base;
 }
 let cargaN = 0; // evita que una carga vieja pise a una más reciente
@@ -752,7 +754,7 @@ function avisoCuota() {
     Pendiente: ${cop(f.por_vencer)}. Si no se paga, desde el día ${dl + 1} el acceso ${isEst() ? 'al campus' : 'de la familia'} queda cerrado hasta que se registre el pago.
     ${isAcud() ? `<button class="btn sm" type="button" onclick="go('cuenta')">Pagar ahora</button>` : ''}</div>`;
 }
-function quien() { return `${ROL_TXT[ctx.rol]}: ${ctx.nombre}`; }
+function quien() { return `${rolLbl(ctx)}: ${ctx.nombre}`; }
 function renderSide() {
   const side = $('#nav');
   if (modo === 'plataforma') {
@@ -774,7 +776,7 @@ function renderSide() {
 }
 // Barra superior fija en todas las pantallas: volver al inicio, ver y cambiar de perfil, y salir
 function barraSup() {
-  const per = ctx.estudiantes && isFam() ? `${ROL_TXT[ctx.rol]}${isEst() ? ':' : ' de'} ${esc(est(propio())?.nombres || ctx.estudiantes.nombres)}` : ROL_TXT[ctx.rol];
+  const per = ctx.estudiantes && isFam() ? `${ROL_TXT[ctx.rol]}${isEst() ? ':' : ' de'} ${esc(est(propio())?.nombres || ctx.estudiantes.nombres)}` : rolLbl(ctx);
   return `<div class="topbar tb-rol-${ctx.rol}">
     ${view !== 'inicio' ? `<button class="btn ghost sm tb-volver" type="button" onclick="volver()" title="Volver a la pantalla anterior">← Volver</button>` : ''}
     <button class="btn ghost sm" type="button" onclick="go('inicio')" ${view === 'inicio' ? 'aria-current="page"' : ''}>Inicio</button>
@@ -788,7 +790,7 @@ function elegirPerfil() {
   const ORD = Object.keys(ROL_TXT), propios = ctxs.slice().sort((a, b) => a.colegios.nombre.localeCompare(b.colegios.nombre) || ORD.indexOf(a.rol) - ORD.indexOf(b.rol) || (a.estudiantes?.nombres || '').localeCompare(b.estudiantes?.nombres || ''));
   const faltan = demo ? rolesDemo.filter(([r]) => !ctxs.some(m => m.colegio_id === ctx.colegio_id && m.rol === r)) : [];
   openModal('Cambiar de perfil', `<p class="muted">Elija con qué perfil quiere trabajar. Puede volver a cambiarlo cuando quiera desde la barra de arriba.</p>
-    <div class="perfiles">${propios.map(m => `<button type="button" class="perfil ${m.id === ctx.id ? 'act' : ''}" onclick="closeModal();entrarContexto('${m.id}')"><strong>${esc(ROL_TXT[m.rol])}${m.estudiantes ? ' de ' + esc(m.estudiantes.nombres) : ''}</strong><span>${esc(m.colegios.nombre)}${m.id === ctx.id ? ' · perfil actual' : ''}</span></button>`).join('')}
+    <div class="perfiles">${propios.map(m => `<button type="button" class="perfil ${m.id === ctx.id ? 'act' : ''}" onclick="closeModal();entrarContexto('${m.id}')"><strong>${esc(rolLbl(m))}${m.estudiantes ? ' de ' + esc(m.estudiantes.nombres) : ''}</strong><span>${esc(m.colegios.nombre)}${m.id === ctx.id ? ' · perfil actual' : ''}</span></button>`).join('')}
       ${faltan.map(([r, l]) => `<button type="button" class="perfil" onclick="closeModal();cambiarPerfilDemo('${r}')"><strong>${l}</strong><span>Colegio de demostración</span></button>`).join('')}
       ${superadmin ? `<button type="button" class="perfil" onclick="closeModal();irPlataforma()"><strong>Superadministrador</strong><span>Panel de la plataforma Colegio-IA</span></button>` : ''}</div>
     <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal();setAuth('activar')">Tengo otro código de activación</button><button class="btn ghost" type="button" onclick="closeModal();salirApp()">${demo ? 'Salir de la demostración' : 'Cerrar sesión'}</button></div>`);
@@ -1485,7 +1487,7 @@ function haceCuanto(t) {
 }
 function filaAcceso(m, extra) {
   return `<li style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
-    <span><strong>${esc(m.nombre)}</strong> <span class="tag">${ROL_TXT[m.rol]}</span> ${estadoAcceso(m)}<br>
+    <span><strong>${esc(m.nombre)}</strong> <span class="tag">${esc(rolLbl(m))}</span> ${estadoAcceso(m)}<br>
     <span class="muted">${esc(m.email)} · ${m.user_id ? `Último acceso: ${haceCuanto(ultAcc(m))}` : (m.codigo ? `Invitación pendiente, código <span class="code">${esc(m.codigo)}</span>` : 'Invitación pendiente (el código lo tiene la rectoría)')}</span>${m.estudiante_id ? '' : `<br><span class="muted">🎂 ${m.fnac ? `Cumpleaños: ${diaMes(m.fnac)}` : 'Sin fecha de nacimiento'}</span>${puedeManejar(m) ? ` <button class="linkbtn" type="button" onclick="formFnacMiembro('${m.id}')">${m.fnac ? 'Cambiar' : 'Agregar'}</button>` : ''}`}${extra || ''}</span>
     <span class="acc-btns">${!puedeManejar(m) ? '<span class="muted">Solo el rector(a) lo modifica</span>' : `${m.user_id ? '' : `<button class="btn ghost sm" type="button" onclick="verInvitacion('${m.id}')">Mensaje</button> `}<button class="btn ghost sm" type="button" onclick="nuevoCodigo('${m.id}')">Nuevo código</button> ${m.user_id === me?.id ? '' : `<button class="btn ghost sm" type="button" onclick="toggleMiembro('${m.id}')">${m.activo ? 'Bloquear' : 'Activar'}</button>`}${esRector() && !m.estudiante_id && m.user_id !== me?.id ? ` <button class="btn ghost sm" type="button" onclick="formCargo('${m.id}')">Cambiar cargo</button>` : ''}`}</span></li>`;
 }
@@ -1911,7 +1913,7 @@ function hojaMatricula(eid) {
   <div class="dobs"><span>Autorización de tratamiento de datos personales</span><p>${esc(textoAutorizacion(e, ac))}</p>
     <p style="margin-top:6px">Tratamiento de datos: <strong>${e.autoriza_datos ? 'Autorizado' : 'No autorizado'}</strong> · Uso de imagen: <strong>${e.autoriza_imagen ? 'Autorizado' : 'No autorizado'}</strong>${e.autoriza_fecha ? ` · Fecha: ${fmtF(e.autoriza_fecha)}` : ''}</p></div>
   ${e.motivo_retiro ? `<div class="dobs"><span>Retiro</span><p>${esc(fmtF(e.fecha_retiro))}: ${esc(e.motivo_retiro)}</p></div>` : ''}
-  ${firmas(['Rector(a)', S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre], ['Acudiente', ac[0]?.nombres || ''])}</section>`;
+  ${firmas([tRec(), S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre], ['Acudiente', ac[0]?.nombres || ''])}</section>`;
 }
 function textoAutorizacion(e, ac) {
   const quien = e.autoriza_por || ac?.[0]?.nombres || 'El acudiente';
@@ -1923,7 +1925,7 @@ async function libroMatricula() {
   if (!(await guard(async () => { await prepDocsEst(l.map(e => e.id), true); return true; }))) return;
   const indice = `<section class="doc">${docHead('Libro de matrícula', `Año lectivo ${S.k.anio}`)}<table><thead><tr><th>Folio</th><th>Matrícula</th><th>Estudiante</th><th>Documento</th><th>Curso</th><th>Estado</th></tr></thead><tbody>
     ${l.map(e => `<tr><td>${e.folio}</td><td>${esc(e.matricula || '')}</td><td>${esc(e.apellidos)} ${esc(e.nombres)}</td><td>${e.tipo_doc} ${esc(e.doc)}</td><td>${esc(grupo(e.grupo_id)?.nombre || '')}</td><td>${e.estado}</td></tr>`).join('')}</tbody></table>
-    ${firmas(['Rector(a)', S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
+    ${firmas([tRec(), S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
   showDocs(indice + l.map(e => hojaMatricula(e.id)).join(''), 'Libro de matrícula', `Libro de matrícula ${S.k.anio}`);
 }
 async function ultimoAnioHist(eid) { const h = await q(db.from('historial').select('anio').eq('estudiante_id', eid).order('anio', { ascending: false }).limit(1)).catch(() => []); return h[0]?.anio || null; }
@@ -1935,7 +1937,7 @@ function constancia(eid, anioDoc) {
   return `<section class="doc">${docHead('Constancia de estudio', e.estado === 'Graduado' ? 'Egresado(a)' : `Año lectivo ${S_anio}`)}${fotoDoc(eid)}
   <p style="margin-top:18px">El suscrito rector(a) y la secretaría académica de <strong>${esc(S.k.nombre)}</strong> hacen constar que <strong>${esc(nom(e))}</strong>, identificado(a) con ${e.tipo_doc} ${esc(e.doc)}, ${estado}, con matrícula No. ${esc(e.matricula || '')}, folio ${e.folio}.</p>
   <p>Se expide a solicitud del interesado en ${esc(S.k.ciudad || '')}, el ${fechaLarga()}.</p>
-  ${firmas(['Rector(a)', S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
+  ${firmas([tRec(), S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
 }
 function certificado(eid) {
   const e = est(eid), g = grupo(e.grupo_id); if (!g) return constancia(eid);
@@ -1946,7 +1948,7 @@ function certificado(eid) {
   ${as.map(a => { const v = defin(eid, a.id); return `<tr><td>${esc(a.nombre)}</td><td>${a.ih}</td>${pre ? '' : perG(g).filter(p => p.n <= pa).map(p => { const x = nota(eid, a.id, p.n); return `<td>${x == null ? '—' : N(x)}</td>`; }).join('')}<td>${v == null || pre ? '—' : N(v)}</td><td>${v == null ? 'Sin valorar' : desem(v)}</td></tr>`; }).join('')}</tbody></table>
   <p class="dnote">Escala institucional: ${escala().map(s => `${s.d} de ${N(s.min)} a ${N(s.max)}`).join(', ')}. Decreto 1290 de 2009.</p>
   <p>Se expide a solicitud del interesado en ${esc(S.k.ciudad || '')}, el ${fechaLarga()}.</p>
-  ${firmas(['Rector(a)', S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
+  ${firmas([tRec(), S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
 }
 
 function boletinHTML(eid, per) {
@@ -1962,7 +1964,7 @@ function boletinHTML(eid, per) {
   ${e.piar ? '<p class="dnote">Estudiante valorado con ajustes razonables según su Plan Individual de Ajustes Razonables (PIAR), Decreto 1421 de 2017.</p>' : ''}
   <div class="dobs"><span>Observaciones</span><p>${esc(S.obs[eid + '|' + per] || 'Sin observaciones para este periodo.')}</p></div>
   ${pre ? '<p class="dnote">En el nivel de preescolar la evaluación es cualitativa y no se reprueba el grado.</p>' : `<p class="dnote">Escala institucional: ${escala().map(s => `${s.d} de ${N(s.min)} a ${N(s.max)}`).join(', ')}. Equivalencia con la escala nacional del Decreto 1290 de 2009.</p>`}
-  ${firmas(...[['Rector(a)', S.k.rector_nombre], ['Director(a) de grupo', g.director_nombre]].filter(f => f[0] !== 'Director(a) de grupo' || f[1]))}</section>`;
+  ${firmas(...[[tRec(), S.k.rector_nombre], ['Director(a) de grupo', g.director_nombre]].filter(f => f[0] !== 'Director(a) de grupo' || f[1]))}</section>`;
 }
 function vBoletines() {
   if (!sel.p) sel.p = paG(propio() ? grupo(est(propio())?.grupo_id) : grupo(sel.g));
@@ -2100,7 +2102,7 @@ function paramInst() {
   return (r ? '' : '<div class="note">Solo el rector o la rectora pueden cambiar estos datos.</div>') +
     (r && !k.demo ? `<div class="panel"><h2>Copia de toda la información</h2><p>Descargue en un solo Excel los estudiantes, acudientes, usuarios, calificaciones, asistencia, observador, pagos, historial y costos del colegio. La información es del colegio: puede guardarla cuando quiera.</p>
       <div class="toolbar"><button class="btn ghost" type="button" onclick="descargarTodo(this)">Descargar toda la información</button></div></div>` : '') +
-    `<div class="panel"><h2>Datos institucionales</h2><div class="formgrid">${f('iN', 'Nombre', k.nombre)}${f('iNit', 'NIT', k.nit)}${f('iDane', 'Código DANE', k.dane)}${f('iRes', 'Licencia de funcionamiento o resolución', k.resolucion)}${f('iCiu', 'Ciudad', k.ciudad)}${f('iDir', 'Dirección', k.direccion)}${f('iTel', 'Teléfono', k.telefono)}${f('iWeb', 'Página web', k.web)}${f('iLema', 'Lema o mensaje institucional', k.lema)}${f('iRec', 'Rector(a) que firma', k.rector_nombre)}${f('iSec', 'Secretaría académica', k.secretaria_nombre)}
+    `<div class="panel"><h2>Datos institucionales</h2><div class="formgrid">${f('iN', 'Nombre', k.nombre)}${f('iNit', 'NIT', k.nit)}${f('iDane', 'Código DANE', k.dane)}${f('iRes', 'Licencia de funcionamiento o resolución', k.resolucion)}${f('iCiu', 'Ciudad', k.ciudad)}${f('iDir', 'Dirección', k.direccion)}${f('iTel', 'Teléfono', k.telefono)}${f('iWeb', 'Página web', k.web)}${f('iLema', 'Lema o mensaje institucional', k.lema)}${f('iRec', 'Rector(a) o director(a) que firma', k.rector_nombre)}${f('iTRec', 'Título de quien firma (Rector(a) o Director(a))', k.titulo_rector || 'Rector(a)')}${f('iSec', 'Secretaría académica', k.secretaria_nombre)}
       <label class="field full"><span>Política de tratamiento de datos (enlace o texto breve, aparece en la hoja de matrícula)</span><textarea id="iPol" ${r ? '' : 'disabled'}>${esc(k.politica_datos || '')}</textarea></label></div>
       ${r ? '<div class="toolbar guardar-fijo"><button class="btn" type="button" onclick="guardarInst()">Guardar datos</button></div>' : ''}</div>
     <div class="panel"><h2>Logo institucional</h2>
@@ -2140,7 +2142,7 @@ async function guardarColegio(d, okMsg) {
 }
 async function guardarInst() {
   const d = { nombre: vv('iN'), nit: vv('iNit'), dane: vv('iDane'), resolucion: vv('iRes'), ciudad: vv('iCiu'), direccion: vv('iDir'), telefono: vv('iTel'),
-    web: vv('iWeb'), lema: vv('iLema'), rector_nombre: vv('iRec'), secretaria_nombre: vv('iSec'), politica_datos: vv('iPol') };
+    web: vv('iWeb'), lema: vv('iLema'), rector_nombre: vv('iRec'), titulo_rector: vv('iTRec') || 'Rector(a)', secretaria_nombre: vv('iSec'), politica_datos: vv('iPol') };
   if (!d.nombre) return toast('El nombre del colegio es obligatorio');
   { const mn = revisarNit(d.nit); if (mn) return toast(mn); }
   if (d.dane && !/^\d{12}$/.test(d.dane.replace(/\s/g, ''))) return toast('El código DANE tiene 12 números (sin letras ni guiones). Revíselo en la resolución del colegio');
@@ -2834,7 +2836,7 @@ function imprimirCartera() {
     <table><thead><tr><th>Estudiante</th><th>Curso</th><th>Cobrado</th><th>Pagado</th><th>Vencido</th><th>Saldo</th></tr></thead><tbody>
     ${l.map(x => `<tr><td>${esc(x.nombre)}</td><td>${esc(x.grupo || '')}</td><td>${cop(x.cobrado)}</td><td>${cop(x.pagado)}</td><td>${cop(x.saldo_vencido)}</td><td>${cop(x.saldo_total)}</td></tr>`).join('')}
     <tr><td colspan="2"><strong>Total (${l.length} ${l.length === 1 ? 'estudiante' : 'estudiantes'})</strong></td>${['cobrado', 'pagado', 'saldo_vencido', 'saldo_total'].map(k => `<td><strong>${cop(l.reduce((a, x) => a + +x[k], 0))}</strong></td>`).join('')}</tr>
-    </tbody></table>${firmas(['Tesorería', ''], ['Rector(a)', S.k.rector_nombre])}</section>`, 'Cartera');
+    </tbody></table>${firmas(['Tesorería', ''], [tRec(), S.k.rector_nombre])}</section>`, 'Cartera');
 }
 
 /* ---------- Estado de cuenta para el acudiente ---------- */
@@ -3027,7 +3029,7 @@ function piarHTML(eid) {
   <h3 style="margin-top:14px;color:#0B508B">Ajustes razonables</h3><table><thead><tr><th>Área</th><th>Ajustes</th></tr></thead><tbody>${(g ? asigsDe(g) : []).filter(a => (p.ajustes || {})[a.id]).map(a => `<tr><td>${esc(a.nombre)}</td><td>${esc(p.ajustes[a.id])}</td></tr>`).join('') || '<tr><td colspan="2">Sin ajustes registrados.</td></tr>'}</tbody></table>
   ${blk('Apoyos requeridos', p.apoyos)}${blk('Compromisos de la familia', p.familia)}
   <h3 style="margin-top:14px;color:#0B508B">Seguimiento</h3><table><tbody>${periodos().map(x => `<tr><td>Periodo ${x.n}</td><td>${esc((p.seguimiento || {})[x.n] || '—')}</td></tr>`).join('')}</tbody></table>
-  ${firmas(['Rector(a)', S.k.rector_nombre], ['Docente', ''], ['Acudiente', acudDe(eid)[0]?.nombres || e.acudiente_nombre || ''])}</section>`;
+  ${firmas([tRec(), S.k.rector_nombre], ['Docente', ''], ['Acudiente', acudDe(eid)[0]?.nombres || e.acudiente_nombre || ''])}</section>`;
 }
 
 /* =====================================================================
@@ -4402,7 +4404,7 @@ async function pazYSalvo(eid) {
     : `<p style="margin-top:18px">La tesorería de <strong>${esc(S.k.nombre)}</strong> certifica que ${quien}, se encuentra a <strong>paz y salvo</strong> por todo concepto vencido a la fecha. Deuda a la fecha: <strong>${cop(0)}</strong>.</p>`;
   const html = `<section class="doc">${docHead(venc > 0 ? 'Constancia de saldo pendiente' : 'Paz y salvo', `${e.estado === 'Activo' ? `Año lectivo ${cuenta.anio || S.k.anio}<br>` : ''}Corte ${fmtF(hoy())}`)}${cuerpo}
     <p>Se expide en ${esc(S.k.ciudad || '')}, el ${fechaLarga()}.</p>
-    ${isFam() ? (venc > 0 ? `<p class="dnote">Documento informativo del estado de cuenta, consultado por la familia en Colegio-IA el ${fechaLarga()}. No requiere firma.</p>` : firmas(['Rector(a)', S.k.rector_nombre])) : ctx.rol === 'rector' ? firmas(['Rector(a)', ctx.nombre]) : firmas([ROL_TXT[ctx.rol], ctx.nombre], ['Rector(a)', S.k.rector_nombre])}</section>`;
+    ${isFam() ? (venc > 0 ? `<p class="dnote">Documento informativo del estado de cuenta, consultado por la familia en Colegio-IA el ${fechaLarga()}. No requiere firma.</p>` : firmas([tRec(), S.k.rector_nombre])) : ctx.rol === 'rector' ? firmas(['Rector(a)', ctx.nombre]) : firmas([ROL_TXT[ctx.rol], ctx.nombre], [tRec(), S.k.rector_nombre])}</section>`;
   // el paz y salvo lleva código de verificación (es el documento que más se falsifica); la constancia de deuda no
   if (venc > 0) return showDocs(html, 'Constancia de saldo pendiente', nomArchivo('Constancia de saldo', e));
   return verDocSellado(html, 'Paz y salvo', nomArchivo('Paz y salvo', e), 'paz_salvo', eid, cuenta.anio || S.k.anio, { deuda_a_la_fecha: cop(0), corte: fmtF(hoy()) });
@@ -4439,7 +4441,7 @@ async function certAnio(eid, anio, grado) {
     ${filas.length ? filas.map(({ a, v }) => `<tr><td>${esc(a.nombre)}</td><td>${a.ih}</td>${pre ? '' : `<td>${N(v)}</td>`}<td>${desem(v, escAnio)}</td></tr>`).join('') : `<tr><td colspan="4">No hay calificaciones registradas en Colegio-IA para ese año.</td></tr>`}</tbody></table>
     <p class="dnote">Escala institucional: ${escAnio.map(s => `${s.d} de ${N(s.min)} a ${N(s.max)}`).join(', ')}. Decreto 1290 de 2009.</p>
     <p>Se expide a solicitud del interesado en ${esc(S.k.ciudad || '')}, el ${fechaLarga()}.</p>
-    ${firmas(['Rector(a)', S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`, `Certificado ${anio}`, nomArchivo(`Certificado ${anio}`, e), 'certificado_anio', eid, anio, { grado: gradoTxt(h.grado), resultado: h.resultado || '' });
+    ${firmas([tRec(), S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`, `Certificado ${anio}`, nomArchivo(`Certificado ${anio}`, e), 'certificado_anio', eid, anio, { grado: gradoTxt(h.grado), resultado: h.resultado || '' });
 }
 
 /* =====================================================================
@@ -5966,7 +5968,7 @@ function constanciaRetiro(eid) {
   <p style="margin-top:18px">El suscrito rector(a) y la secretaría académica de <strong>${esc(S.k.nombre)}</strong> hacen constar que <strong>${esc(nom(e))}</strong>, identificado(a) con ${esc(e.tipo_doc)} ${esc(e.doc)}, estuvo matriculado(a) en esta institución en el grado <strong>${esc(g?.nombre || '')}</strong>, con matrícula No. ${esc(e.matricula || '')}, folio ${esc(e.folio)}, y fue <strong>retirado(a) el ${e.fecha_retiro ? fechaLarga(e.fecha_retiro) : '(sin fecha registrada)'}</strong>${e.motivo_retiro ? `, por el siguiente motivo: ${esc(String(e.motivo_retiro).split('. ')[0])}` : ''}.</p>
   <p>Se expide para que el retiro se registre en el Sistema Integrado de Matrícula (SIMAT) y el estudiante pueda ser matriculado en otra institución.</p>
   <p>Se expide a solicitud del interesado en ${esc(S.k.ciudad || '')}, el ${fechaLarga()}.</p>
-  ${firmas(['Rector(a)', S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
+  ${firmas([tRec(), S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
 }
 
 /* ---------- Tesorería: documentos pedidos por las familias ---------- */
@@ -7187,7 +7189,7 @@ function informeFinalHTML(eid) {
   <div class="dobs"><span>Resultado del año</span><p>${esc(res)}</p></div>
   ${sinNota.length && !fa.incompleto && !pre ? `<p class="dnote">Sin calificación: ${sinNota.map(x => esc(x.a.nombre)).join(', ')}.</p>` : ''}
   ${pre ? '' : `<p class="dnote">Escala institucional: ${escala().map(s => `${s.d} de ${N(s.min)} a ${N(s.max)}`).join(', ')}. Definitiva: promedio ponderado de los periodos (Decreto 1290 de 2009).</p>`}
-  ${firmas(...[['Rector(a)', S.k.rector_nombre], ['Director(a) de grupo', g.director_nombre]].filter(f => f[0] !== 'Director(a) de grupo' || f[1]))}</section>`;
+  ${firmas(...[[tRec(), S.k.rector_nombre], ['Director(a) de grupo', g.director_nombre]].filter(f => f[0] !== 'Director(a) de grupo' || f[1]))}</section>`;
 }
 const resFinal = eid => { const g = grupo(est(eid)?.grupo_id); if (!g || g.nivel === 'preescolar') return 'Promovido(a)'; const as = asigsDe(g); if (faltaAnio(eid).incompleto) return 'Parcial'; const bajo = escala().slice().sort((a, b) => a.min - b.min)[0]?.d || 'Bajo'; const n = as.filter(a => { const v = defin(eid, a.id); return v != null && desem(v) === bajo; }).length; return n >= (S.k.max_perdidas || 1) ? `No cumple (${n} en ${bajo.toLowerCase()})` : 'Cumple'; };
 async function verInformeFinal(eid) {
@@ -7291,7 +7293,7 @@ function actaGradoHTML(x) {
   <p style="margin-top:18px">En ${esc(S.k.ciudad || '')}, el ${fechaLetras(x.fecha)}, en ceremonia de graduación de <strong>${esc(S.k.nombre)}</strong>${S.k.resolucion ? `, institución aprobada por ${esc(S.k.resolucion)}` : ''}, el rector(a) y la secretaría académica hacen constar que <strong>${esc(nom(e))}</strong>, identificado(a) con ${e.tipo_doc} ${esc(e.doc)}, cumplió los requisitos del plan de estudios y las normas legales vigentes (Ley 115 de 1994 y Decreto 1075 de 2015), y en consecuencia se le otorga el título de</p>
   <p style="text-align:center;font-size:1.3rem;font-weight:700;margin:16px 0">${esc(x.titulo)}</p>
   <p>Diploma No. ${esc(x.diploma || '')}, registrado en el libro ${esc(x.libro || '')}, folio ${esc(x.folio || '')}. Para constancia se firma la presente acta.</p>
-  ${firmas(['Rector(a)', S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
+  ${firmas([tRec(), S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
 }
 function diplomaHTML(x) {
   const e = est(x.estudiante_id), k = S.k;
@@ -7302,7 +7304,7 @@ function diplomaHTML(x) {
     <p style="font-size:1.5rem;font-weight:700;margin:10px 0">${esc(x.titulo)}</p>
     <p>En testimonio de ello se firma en ${esc(k.ciudad || '')}, el ${fechaLetras(x.fecha)}.</p>
     <p class="muted">Acta de grado No. ${x.acta} · Diploma No. ${esc(x.diploma || '')} · Libro ${esc(x.libro || '')}, folio ${esc(x.folio || '')}</p></div>
-    ${firmas(['Rector(a)', k.rector_nombre], ['Secretaría académica', k.secretaria_nombre])}</section>`;
+    ${firmas([tRec(), k.rector_nombre], ['Secretaría académica', k.secretaria_nombre])}</section>`;
 }
 // v0.36: al imprimir el acta o el diploma de quien tiene saldo pendiente, se avisa (decide el colegio)
 const avisoDeudaGrado = (e, doc) => !e || !CG.deuda?.get(e.id) ? Promise.resolve(true) : confirmar(`${nom(e)} tiene un saldo pendiente con el colegio de ${cop(CG.deuda.get(e.id))}. ¿Expedir ${doc} de todas formas? Es decisión del colegio.`, 'Sí, expedir');
@@ -7312,7 +7314,7 @@ function libroActas() {
   const l = CG.grados; if (!l.length) return;
   showDocs(`<section class="doc">${docHead('Libro de actas de grado', `${l.length} ${l.length === 1 ? 'graduado' : 'graduados'}`)}<table><thead><tr><th>Acta</th><th>Fecha</th><th>Graduado(a)</th><th>Documento</th><th>Título</th><th>Diploma</th><th>Libro / folio</th></tr></thead><tbody>
     ${l.map(x => { const e = est(x.estudiante_id); return `<tr><td>${x.acta}</td><td>${fmtF(x.fecha)}</td><td>${esc(e ? nom(e) : '')}</td><td>${e ? `${e.tipo_doc} ${esc(e.doc)}` : ''}</td><td>${esc(x.titulo)}</td><td>${esc(x.diploma || '')}</td><td>${esc(x.libro || '')} / ${esc(x.folio || '')}</td></tr>`; }).join('')}</tbody></table>
-    ${firmas(['Rector(a)', S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`, 'Libro de actas de grado', `Libro de actas de grado ${S.k.nombre}`);
+    ${firmas([tRec(), S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`, 'Libro de actas de grado', `Libro de actas de grado ${S.k.nombre}`);
 }
 // Actas de la comisión de evaluación y promoción
 function casosComision(g, p) {
@@ -7348,7 +7350,7 @@ function imprimirActa() {
     <div class="dobs"><span>Asistentes</span><p style="white-space:pre-line">${esc(a.asistentes || '')}</p></div>
     <table><thead><tr><th>Estudiante</th><th>Asignaturas en desempeño bajo</th><th>Decisión o recomendación</th></tr></thead><tbody>${Array.isArray(a.casos) && a.casos.length ? a.casos.map(c => `<tr><td>${esc(c.nombre)}</td><td>${esc((c.asignaturas || []).join(', '))}</td><td>${esc(c.decision || '')}</td></tr>`).join('') : '<tr><td colspan="3">Ningún estudiante con desempeño bajo.</td></tr>'}</tbody></table>
     <div class="dobs"><span>Conclusiones y compromisos</span><p style="white-space:pre-line">${esc(a.conclusiones || 'Ninguna.')}</p></div>
-    ${firmas(['Rector(a)', S.k.rector_nombre], ['Director(a) de grupo', g?.director_nombre])}</section>`, `Acta de comisión No. ${a.numero}`, `Acta comision ${a.numero} ${g?.nombre || ''} ${a.anio}`);
+    ${firmas([tRec(), S.k.rector_nombre], ['Director(a) de grupo', g?.director_nombre])}</section>`, `Acta de comisión No. ${a.numero}`, `Acta comision ${a.numero} ${g?.nombre || ''} ${a.anio}`);
 }
 // Libro de calificaciones (año en curso o años cerrados)
 function cgLibroHTML() {
@@ -7382,7 +7384,7 @@ async function libroCurso(an, key) {
     <table class="libro-t"><thead><tr><th>#</th><th>Estudiante</th>${asU.map(a => `<th title="${esc(a.nombre)}">${esc(a.codigo || a.nombre.slice(0, 6))}</th>`).join('')}<th>Resultado</th></tr></thead><tbody>
     ${filas.map((e, i) => `<tr><td>${i + 1}</td><td>${esc(e.apellidos)} ${esc(e.nombres)}<br><span class="muted">${e.tipo_doc} ${esc(e.doc)}</span></td>${asU.map(a => { const v = def(e.id, a.id); return `<td>${v == null ? '—' : pre ? desem(v, escA).slice(0, 1) : N(v)}</td>`; }).join('')}<td>${esc(resultado(e.id))}</td></tr>`).join('') || `<tr><td colspan="${asU.length + 3}">Sin estudiantes.</td></tr>`}</tbody></table>
     <p class="dnote">${asU.map(a => `${esc(a.codigo || a.nombre.slice(0, 6))} = ${esc(a.nombre)}`).join(' · ')}. Escala: ${escA.map(s => `${s.d} ${N(s.min)}-${N(s.max)}`).join(', ')}.</p>
-    ${firmas(['Rector(a)', S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
+    ${firmas([tRec(), S.k.rector_nombre], ['Secretaría académica', S.k.secretaria_nombre])}</section>`;
 }
 async function libroCalif(todos) {
   const an = +sel.lba, actual = an === S.k.anio; sel.lbc = $('#lbC')?.value || sel.lbc;
