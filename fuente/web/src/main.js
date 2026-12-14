@@ -1148,7 +1148,7 @@ function formEst(id) {
       ${fSel('fJor', 'Jornada', LISTAS.jornada, e.jornada)}${fSel('fSit', 'Situación', LISTAS.situacion, e.situacion)}
       ${fIn('fFMat', 'Fecha de matrícula', e.fecha_matricula, 'type="date"')}${fIn('fProc', 'Institución de procedencia', e.institucion_procedencia)}
     </div>
-    ${ant || (!id && !sig) ? subsidioHTML() : ''}
+    ${ant || (!id && !sig) || (id && e.estado === 'Activo' && puede('matricula')) ? subsidioHTML() : ''}
     <h3 style="margin-top:14px">Acudientes</h3><div id="acudBox">${ac.map(filaAcud).join('')}</div>
     <button class="btn ghost sm" type="button" onclick="agregarAcud()">Agregar otro acudiente</button>
     <h3 style="margin-top:14px">Autorización de datos personales</h3>
@@ -1252,7 +1252,7 @@ async function guardarEst(id, ant) {
   if (!id && fotoNueva) { const fo = fotoNueva; fotoNueva = null; await guard(async () => { await q(db.from('fotos_est').upsert({ estudiante_id: r.id, foto: fo }, { onConflict: 'estudiante_id' })); fotoEst[r.id] = fo; return true; }); }
   S.acud = await all(() => db.from('acudientes').select('*').eq('colegio_id', ctx.colegio_id).order('orden'));
   closeModal(); render();
-  if ((!id || ant) && conSub) { const n = await guard(() => q(db.rpc('subsidio_aplicar', { p_est: r.id, p_valores: subV }))); if (n) toast(`Subsidio asignado a ${nom(r)}`); }
+  if (conSub) { const n = await guard(() => q(db.rpc('subsidio_aplicar', { p_est: r.id, p_valores: subV }))); if (n) toast(`Subsidio asignado a ${nom(r)}`); }
   if (!id || ant) setTimeout(() => ofrecerContrato(r.id), 300);
   // v0.34: si un acudiente de la ficha ya tiene cuenta de familia en el colegio (otro hijo), se ofrece darle acceso a este estudiante también
   if (!id) {
