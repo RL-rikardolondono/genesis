@@ -696,3 +696,4 @@ tr.ok-flash > td:first-child::after{content:" ✓";color:#13599C;font-weight:700
 .mat-tile.principal{border:2px solid var(--pencil,#1866B0)}.mat-tile.principal strong{font-size:1.2rem}
 .mat-tile.alerta{border-color:#D9A441}
 .mat-pasos{margin:0;padding-left:22px;line-height:1.7}.mat-pasos li.hecho{color:var(--muted,#5D6B78)}.mat-pasos li.hecho::marker{content:"✓  "}
+.prev-bar{position:sticky;top:0;z-index:7;border:2px solid #D9A441;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
