@@ -5797,6 +5797,7 @@ Object.assign(window, { formBoldColegio, guardarBoldColegio, quitarBoldColegio, 
 });
 Object.assign(window, { marcarPiar, guardarMarcaPiar, calcularHoras, imprimirHorario, bancoPreguntas, ponerTema, toast, dlgFin, previaImg, conFecha, fhTxt, guardarPermisos, permisosDefecto, pedirCambioAut, resolverCambioAut, campusTab, formCurso, guardarCurso, reiniciarCurso, copiarUnidad, hacerCopiaUnidad });
 Object.assign(window, { flashOk, admNombreColegio, cargarRet });   // v0.34
+Object.assign(window, { matricularAnt, matAntiguos, matNuevo, guardarNuevoSig });   // v0.40
 resetS();
 admTomarEnlace();
 verifTomarEnlace();
