@@ -285,7 +285,7 @@ const asigsVis = g => { const m = isDoc() ? S.misAsig[g.id] : null; return m ? a
 // Enlace de WhatsApp: número colombiano de 10 dígitos recibe el indicativo 57
 function waLink(tel, txt) { let d = String(tel || '').replace(/\D/g, ''); if (d.length === 10) d = '57' + d; return `https://wa.me/${d}?text=${encodeURIComponent(txt)}`; }
 const waBtn = (tel, txt, l = 'Enviar por WhatsApp') => `<a class="btn wa" href="${esc(waLink(tel, txt))}" target="_blank" rel="noopener">${l}</a>`;
-const estsDe = gid => S.ests.filter(e => e.grupo_id === gid && e.estado === 'Activo').sort((a, b) => a.apellidos.localeCompare(b.apellidos, 'es'));
+const estsDe = gid => S.ests.filter(e => e.grupo_id === gid && e.estado === 'Activo' && !e.control).sort((a, b) => a.apellidos.localeCompare(b.apellidos, 'es'));
 const periodos = () => S.k.periodos || [];
 // v0.23: un curso de ciclos semestral (CLEI 5 y 6) usa solo sus periodos (1-2 o 3-4)
 // v0.23.1: los cursos de ciclos tienen su propio calendario (colegios.periodos_ciclos y periodo_actual_ciclos)
@@ -311,7 +311,7 @@ const calsVis = () => { if (isFam()) { const g = grupo(est(propio())?.grupo_id);
 const escala = () => S.k.escala || [];
 // v0.35: el estudiante tiene al menos una calificación (o valoración) en ese periodo
 const conNotas = (eid, n) => { const g = grupo(est(eid)?.grupo_id); return !!g && asigsDe(g).some(a => nota(eid, a.id, +n) != null); };
-const primerConEst = gs => gs.find(g => (S.ests || []).some(e => e.grupo_id === g.id && e.estado === 'Activo')) || gs[0];
+const primerConEst = gs => gs.find(g => (S.ests || []).some(e => e.grupo_id === g.id && e.estado === 'Activo' && !e.control)) || gs[0];
 function gruposVis() {
   if (isDir()) return S.grupos;
   if (isDoc()) return S.grupos.filter(g => S.misGrupos.includes(g.id) || S.dirGrupos.includes(g.id));
@@ -813,7 +813,7 @@ function render() {
   if (modo === 'colegio' && S?.estado?.en_prueba && S.estado.cobro !== 'cerrada' && esRector()) $('#view').insertAdjacentHTML('afterbegin', avisoPrueba());
   if (modo === 'colegio' && S?.k?.demo) $('#view').insertAdjacentHTML('beforeend', ctaDemo());
   if (modo === 'colegio' && ctx && v.id === 'inicio' && !isFam()) { const h = porAprobarHTML() + novStaffHTML(), f = $('#view').firstElementChild; if (h) f ? f.insertAdjacentHTML('afterend', h) : $('#view').insertAdjacentHTML('afterbegin', h); }
-  if (modo === 'colegio' && ctx?._prev) $('#view').insertAdjacentHTML('afterbegin', `<div class="note prev-bar">👁 Está viendo la app como el <strong>estudiante de prueba de ${esc(grupo(est(ctx.estudiante_id)?.grupo_id)?.nombre || '')}</strong>. Es solo para mirar: lo que haga aquí no queda como de un estudiante real. <button class="btn sm" type="button" onclick="salirVista()">Volver a mi perfil</button></div>`);
+  if (modo === 'colegio' && ctx?._prev) $('#view').insertAdjacentHTML('afterbegin', `<div class="note prev-bar"><span>👁 Está viendo la app como el <strong>estudiante de prueba de ${esc(grupo(est(ctx.estudiante_id)?.grupo_id)?.nombre || '')}</strong>. Es solo para mirar: lo que haga aquí no queda como de un estudiante real.</span> <button class="btn sm" type="button" onclick="salirVista()">Volver a mi perfil</button></div>`);
   if (modo === 'colegio' && ctx) $('#view').insertAdjacentHTML('afterbegin', barraSup());
   if (v.id === 'estudiantes') drawEst();
   setTimeout(marcarDeslizables, 0);
@@ -919,7 +919,7 @@ async function prepArranque() {
 }
 function arranqueHTML() {
   if (!esRector() || S.k.demo || !S.arr || arranqueOculto()) return '';
-  const k = S.k, ps = periodos(), act = S.ests.filter(e => e.estado === 'Activo').length;
+  const k = S.k, ps = periodos(), act = S.ests.filter(e => e.estado === 'Activo' && !e.control).length;
   const pasos = [
     [!!(k.nit && k.dane && k.resolucion && k.direccion), 'Datos legales del colegio', 'NIT, código DANE, resolución de aprobación y dirección. Salen en boletines, constancias y certificados.', "irPtab('inst')"],
     [!!k.logo, 'Escudo del colegio', 'Se imprime en todos los documentos y en el carnet.', "irPtab('inst')"],
@@ -1031,7 +1031,7 @@ async function prepEstudiantes() {
 }
 const acudDe = eid => (S.acud || []).filter(a => a.estudiante_id === eid).sort((a, b) => a.orden - b.orden);
 function vEstudiantes() {
-  const act = S.ests.filter(e => e.estado === 'Activo');
+  const act = S.ests.filter(e => e.estado === 'Activo' && !e.control);
   return head('Estudiantes y matrícula', 'Matricule, consulte y retire estudiantes. Cada matrícula recibe folio automático.',
     `<div class="toolbar" style="margin:0"><button class="btn ghost" type="button" onclick="exportarEstudiantes()" ${S.ests.length ? '' : 'disabled'}>Exportar a Excel</button>${puede('matricula') && S.grupos.length ? '<button class="btn ghost" type="button" onclick="formCargaExcel()">Cargar desde Excel</button>' : ''}<button class="btn ghost" type="button" onclick="libroMatricula()" ${S.ests.length ? '' : 'disabled'}>Libro de matrícula</button><button class="btn" type="button" onclick="formEst()" ${!puede('matricula') ? 'disabled title="Sin permiso de matrícula (Parametrización › Permisos)"' : S.grupos.length ? '' : 'disabled title="Primero crea los grupos en Parametrización"'}>Matricular estudiante</button></div>`) +
     avisoTopePlan(act.length) + (S.grupos.length ? '' : '<div class="note">Antes de matricular, cree los cursos en <button class="linkbtn" type="button" onclick="go(\'config\')">Parametrización</button>.</div>') +
@@ -1048,7 +1048,7 @@ const coincide = (texto, qq) => { const t = sinTilde(texto); return sinTilde(qq)
 function drawEst() {
   const qq = sel.q.toLowerCase().trim(), fe = sel.fe ?? 'Activo';
   const l = S.ests.filter(e => (!sel.fg || e.grupo_id === sel.fg) && (!fe || e.estado === fe) && (!qq || coincide(nom(e), qq) || e.doc.includes(qq))).sort((a, b) => a.folio - b.folio);
-  { const c = $('#estCnt'); if (c) c.textContent = (qq || sel.fg || fe !== 'Activo') ? `${pl(l.length, 'resultado', 'resultados')} de ${pl(S.ests.filter(e => e.estado === 'Activo').length, 'activo', 'activos')}` : pl(l.length, 'activo', 'activos'); }   // v0.33: el contador sigue la búsqueda
+  { const c = $('#estCnt'); if (c) c.textContent = (qq || sel.fg || fe !== 'Activo') ? `${pl(l.length, 'resultado', 'resultados')} de ${pl(S.ests.filter(e => e.estado === 'Activo' && !e.control).length, 'activo', 'activos')}` : pl(l.filter(x => !x.control).length, 'activo', 'activos'); }   // v0.33: el contador sigue la búsqueda
   $('#estTbl').innerHTML = l.length ? `<table><thead><tr><th>Folio</th><th>Estudiante</th><th>Documento</th><th>Grupo</th><th>Acudiente</th><th>Accesos</th><th>Estado</th><th></th></tr></thead><tbody>
   ${l.map(e => {
     const fam = familiaDe(e.id), a1 = acudDe(e.id)[0];
@@ -2983,7 +2983,7 @@ function vPiar() {
     `<div class="cols"><section class="panel"><h2>Estudiantes con PIAR</h2>${l.length ? `<ul class="list">${l.map(e => `<li style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><span><strong>${esc(nom(e))}</strong><br><span class="muted">${esc(grupo(e.grupo_id)?.nombre || '')}${e.condicion_especial ? ' · ' + esc(e.condicion_especial) : ''} · ${piars[e.id] ? (piars[e.id].acta ? 'con acta de acuerdo firmada' : 'en construcción') : 'sin iniciar'}</span></span><button class="btn sm" type="button" onclick="abrirPiar('${e.id}')">${piars[e.id] ? 'Abrir PIAR' : 'Iniciar PIAR'}</button></li>`).join('')}</ul>` : '<p class="muted">No hay estudiantes marcados. Márquelos desde la ficha de matrícula.</p>'}</section>${GUIA_PIAR}</div>`;
 }
 function marcarPiar() {
-  const es = S.ests.filter(e => e.estado === 'Activo').sort((a, b) => (grupo(a.grupo_id)?.grado ?? 0) - (grupo(b.grupo_id)?.grado ?? 0) || nom(a).localeCompare(nom(b), 'es'));
+  const es = S.ests.filter(e => e.estado === 'Activo' && !e.control).sort((a, b) => (grupo(a.grupo_id)?.grado ?? 0) - (grupo(b.grupo_id)?.grado ?? 0) || nom(a).localeCompare(nom(b), 'es'));
   openModal('Estudiantes que requieren PIAR', `<p class="muted">Marque a quienes tienen un diagnóstico o barreras para el aprendizaje que requieren ajustes razonables. Al guardar aparecen en PIAR e inclusión.</p>
     <input type="search" placeholder="Buscar estudiante" oninput="filtrarFilas(this.value)" style="width:100%;margin-bottom:8px">
     <div style="max-height:55vh;overflow:auto">${es.map(e => `<label class="chk fila-busca" style="display:flex" data-n="${esc(nom(e).toLowerCase())}"><input type="checkbox" class="pmP" value="${e.id}" ${e.piar ? 'checked' : ''}> ${esc(nom(e))} <span class="muted">· ${esc(grupo(e.grupo_id)?.nombre || '')}</span></label>`).join('')}</div>
@@ -3948,7 +3948,7 @@ function vAutorizaciones() {
   const puede = isDir() || isDoc();
   const vis = auts.filter(a => isDir() || isTes() || a.destino === 'todos' || gruposVis().some(g => g.id === a.grupo_id));
   return head('Autorizaciones', 'Pida a las familias autorización para salidas pedagógicas, eventos o uso de imagen, y vea quién respondió.', puede ? '<button class="btn" type="button" onclick="formAutorizacion()">Nueva autorización</button>' : '') +
-    (vis.length ? `<div class="card-list">${vis.map(a => { const es = S.ests.filter(e => e.estado === 'Activo' && (a.destino === 'todos' || e.grupo_id === a.grupo_id)), rs = resps.filter(r => r.autorizacion_id === a.id);
+    (vis.length ? `<div class="card-list">${vis.map(a => { const es = S.ests.filter(e => e.estado === 'Activo' && !e.control && (a.destino === 'todos' || e.grupo_id === a.grupo_id)), rs = resps.filter(r => r.autorizacion_id === a.id);
       const si = rs.filter(r => r.autoriza).length, no = rs.filter(r => !r.autoriza).length;
       return `<article class="item"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><h3>${esc(a.titulo)}</h3><span class="tag">${a.destino === 'todos' ? 'Todo el colegio' : esc(grupo(a.grupo_id)?.nombre || '')}</span></div>
         <div class="meta">${esc(a.autor_nombre || '')} · ${fechaHora(a.creado_en)}${a.fecha_evento ? ` · Fecha: ${fechaLarga(a.fecha_evento)}` : ''}${a.fecha_limite ? ` · Responder hasta: ${fechaLarga(a.fecha_limite)}` : ''}</div>
@@ -3994,7 +3994,7 @@ async function resolverCambioAut(aid, eid, si) {
   if (ok) { await prepAutorizaciones(); render(); }
 }
 function detalleAut(id) {
-  const a = auts.find(x => x.id === id), es = S.ests.filter(e => e.estado === 'Activo' && (a.destino === 'todos' || e.grupo_id === a.grupo_id)).sort((x, y) => (grupo(x.grupo_id)?.nombre || '').localeCompare(grupo(y.grupo_id)?.nombre || '') || nom(x).localeCompare(nom(y)));
+  const a = auts.find(x => x.id === id), es = S.ests.filter(e => e.estado === 'Activo' && !e.control && (a.destino === 'todos' || e.grupo_id === a.grupo_id)).sort((x, y) => (grupo(x.grupo_id)?.nombre || '').localeCompare(grupo(y.grupo_id)?.nombre || '') || nom(x).localeCompare(nom(y)));
   const rs = resps.filter(r => r.autorizacion_id === id);
   const fila = e => { const r = rs.find(x => x.estudiante_id === e.id); return `<tr><td>${esc(e.apellidos)} ${esc(e.nombres)}</td><td>${esc(grupo(e.grupo_id)?.nombre || '')}</td><td>${r ? (r.autoriza ? 'Sí autoriza' : 'No autoriza') : 'Sin responder'}</td><td>${r ? esc(r.nombre || '') + '<br>' + fechaHora(r.respondido_en) : ''}</td></tr>`; };
   lastDocs = `<section class="doc">${docHead('Autorización: ' + esc(a.titulo), a.fecha_evento ? fechaLarga(a.fecha_evento) : '')}<p style="white-space:pre-wrap">${esc(a.detalle)}</p><table><thead><tr><th>Estudiante</th><th>Curso</th><th>Respuesta</th><th>Quién respondió</th></tr></thead><tbody>${es.map(fila).join('')}</tbody></table></section>`;
@@ -4941,7 +4941,7 @@ async function prepGraficos() {
   ob.filter(o => o.tipo === 'Convivencia' || o.tipo === 'Citación a acudiente').forEach(o => cv[o.estudiante_id] = (cv[o.estudiante_id] || 0) + 1);
   const porEst = {};
   ns.forEach(n => (porEst[n.estudiante_id] ||= []).push(+n.valor));
-  acad.filas = S.ests.filter(e => e.estado === 'Activo' && grupo(e.grupo_id) && grupo(e.grupo_id).nivel !== 'preescolar').map(e => {
+  acad.filas = S.ests.filter(e => e.estado === 'Activo' && !e.control && grupo(e.grupo_id) && grupo(e.grupo_id).nivel !== 'preescolar').map(e => {
     const v = porEst[e.id] || [];
     return { e, g: grupo(e.grupo_id), prom: v.length ? v.reduce((s, x) => s + x, 0) / v.length : null, bajo: v.filter(x => desem(x) === 'Bajo').length, fallas: fa[e.id] || 0, conv: cv[e.id] || 0, n: v.length };
   });
@@ -6067,7 +6067,7 @@ async function formBeca(eid) {
   if (!conceptos.length) await cargarCostos().catch(() => {});
   if (!puede('becas')) return toast('No tiene permiso para asignar becas');
   if (eid) becaVuelve = 'cuenta';
-  const acts = S.ests.filter(e => e.estado === 'Activo').sort((a, b) => a.apellidos.localeCompare(b.apellidos, 'es'));
+  const acts = S.ests.filter(e => e.estado === 'Activo' && !e.control).sort((a, b) => a.apellidos.localeCompare(b.apellidos, 'es'));
   const ultPag = eid && cuenta.eid === eid && cuenta.anio === S.k.anio ? Math.max(0, ...cuenta.filas.filter(x => x.tipo === 'pension' && +x.pagado > 0).map(x => x.mes)) : 0;
   const mesOpt = (id, v) => `<select id="${id}" onchange="previewBeca()">${MESES.slice(1).map((m, i) => opt(i + 1, m, v)).join('')}</select>`;
   openModal('Asignar beca o descuento', `<div class="formgrid">
@@ -6603,7 +6603,7 @@ async function leerCarga0(file) {
     const errs = validarFilaCarga(o, docs); if (o.doc) docs.add(o.doc); return { fila: n + 2, o, errs };
   });
   const yaL = carga.filter(x => x.ya); carga = carga.filter(x => !x.ya);
-  const ok = carga.filter(x => !x.errs.length), mal = carga.filter(x => x.errs.length), pm = S.estado?.plan_max || 0, act = S.ests.filter(e => e.estado === 'Activo').length;
+  const ok = carga.filter(x => !x.errs.length), mal = carga.filter(x => x.errs.length), pm = S.estado?.plan_max || 0, act = S.ests.filter(e => e.estado === 'Activo' && !e.control).length;
   const mesHoy = +hoy().slice(5, 7), mitad = mesHoy > 2 && S.k.anio === +hoy().slice(0, 4) && ok.some(x => !x.o.al_dia_hasta);
   const cupo = S.k.interna || S.k.demo || !pm ? Infinity : Math.max(0, pm - act);
   box.innerHTML = `<p><strong>${pl(carga.length + yaL.length, 'fila leída', 'filas leídas')}</strong>: <span class="tag ok-tag">${pl(ok.length, "completa", "completas")}</span> ${mal.length ? `<span class="tag t3">${mal.length} por corregir</span>` : ''} ${yaL.length ? `<span class="tag">${yaL.length} ya matriculados (se omiten)</span>` : ''}</p>
@@ -6692,7 +6692,7 @@ async function formAmpliarPlan() {
   const e = S.estado = await q(db.rpc('estado_colegio', { p_colegio: ctx.colegio_id })).catch(() => S.estado) || {};
   const pm = e.plan_max || 100, ops = PLANES_AMPLIAR.filter(n => n > pm);
   // v0.29: si hay menos estudiantes activos, también se puede bajar de plan (desde el próximo pago)
-  const act = S.ests.filter(x => x.estado === 'Activo').length, bajar = PLANES_AMPLIAR.filter(n => n < pm && n >= act);
+  const act = S.ests.filter(x => x.estado === 'Activo' && !x.control).length, bajar = PLANES_AMPLIAR.filter(n => n < pm && n >= act);
   if (!ops.length && !bajar.length) return toast('Para más de 3.000 estudiantes escríbanos por WhatsApp al 304 437 5758');
   openModal('Plan del colegio', `<p>Plan actual: <strong>${planTxt(pm)}</strong> (${cop(precioPlan(pm))} al mes). Estudiantes activos hoy: <strong>${act.toLocaleString('es-CO')}</strong>.</p>
     ${ops.length ? `<label class="field"><span>Ampliar a</span><select id="apPlan" onchange="calcAmpliar()">${ops.map(n => opt(n, `${planTxt(n)} · ${cop(precioPlan(n))} al mes`)).join('')}</select></label>
@@ -7025,7 +7025,7 @@ const esGraduando = e => { const g = grupo(e.grupo_id); return !!g && g.nivel !=
 function mlEstado(m) { return !m ? 'Sin empezar' : m.confirmada_en ? 'Confirmada' : m.contrato_en ? 'Contrato aceptado' : m.datos_en ? 'Datos actualizados' : 'Sin empezar'; }
 function mlStaffHTML() {
   const k = S.k, dir = isDir() || puede('matricula'), rec = esRector(), an = k.matricula_anio || k.anio + 1;
-  const act = S.ests.filter(e => e.estado === 'Activo' && !esGraduando(e)).sort((a, b) => (grupo(a.grupo_id)?.grado ?? 0) - (grupo(b.grupo_id)?.grado ?? 0) || nom(a).localeCompare(nom(b), 'es'));
+  const act = S.ests.filter(e => e.estado === 'Activo' && !e.control && !esGraduando(e)).sort((a, b) => (grupo(a.grupo_id)?.grado ?? 0) - (grupo(b.grupo_id)?.grado ?? 0) || nom(a).localeCompare(nom(b), 'es'));
   const m = Object.fromEntries((ADM.ml || []).map(x => [x.estudiante_id, x])), f = sel.mlf || 'todos';
   const cnt = s => act.filter(e => mlEstado(m[e.id]) === s).length;
   const l = act.filter(e => f === 'todos' || mlEstado(m[e.id]) === f);
@@ -7066,7 +7066,7 @@ async function confirmarMl(eid, ok) {
 function exportarMl() {
   const m = Object.fromEntries((ADM.ml || []).map(x => [x.estudiante_id, x]));
   descargarCSV(`Matrícula en línea ${S.k.matricula_anio}`, [['Estudiante', 'Documento', 'Curso', 'Estado', 'Datos actualizados', 'Contrato aceptado', 'Firmó', 'Confirmada', 'Confirmó'],
-    ...S.ests.filter(e => e.estado === 'Activo' && !esGraduando(e)).map(e => { const x = m[e.id]; return [nom(e), e.doc, grupo(e.grupo_id)?.nombre || '', mlEstado(x), fmtF(x?.datos_en), fmtF(x?.contrato_en), x?.firma_nombre ? `${x.firma_nombre} ${x.firma_doc}` : '', fmtF(x?.confirmada_en), x?.confirmada_por || '']; })]);
+    ...S.ests.filter(e => e.estado === 'Activo' && !e.control && !esGraduando(e)).map(e => { const x = m[e.id]; return [nom(e), e.doc, grupo(e.grupo_id)?.nombre || '', mlEstado(x), fmtF(x?.datos_en), fmtF(x?.contrato_en), x?.firma_nombre ? `${x.firma_nombre} ${x.firma_doc}` : '', fmtF(x?.confirmada_en), x?.confirmada_por || '']; })]);
 }
 
 // --- Matrícula en línea: familia ---
@@ -7260,7 +7260,7 @@ async function registrarGrados() {
   if (!ids.length) return toast('Marque los graduandos');
   if (!$('#grF').value) return toast('Escriba la fecha de la ceremonia');
   // advertir si alguno no cumple los requisitos de promoción o le faltan calificaciones (decide el colegio)
-  const activos = ids.map(est).filter(e => e?.estado === 'Activo' && e.grupo_id);
+  const activos = ids.map(est).filter(e => e?.estado === 'Activo' && !e.control && e.grupo_id);
   if (activos.length && !(await guard(async () => { for (const g of new Set(activos.map(e => e.grupo_id))) await cargarGrupo(g); return true; }))) return;
   const malos = activos.map(e => ({ e, r: resFinal(e.id) })).filter(x => x.r !== 'Cumple' && x.r !== 'Promovido(a)');
   // v0.30: si no hay acta de la comisión de promoción (definitivas, periodo 0) de esos cursos, se dice
