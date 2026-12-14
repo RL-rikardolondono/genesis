@@ -697,3 +697,9 @@ tr.ok-flash > td:first-child::after{content:" ✓";color:#13599C;font-weight:700
 .mat-tile.alerta{border-color:#D9A441}
 .mat-pasos{margin:0;padding-left:22px;line-height:1.7}.mat-pasos li.hecho{color:var(--muted,#5D6B78)}.mat-pasos li.hecho::marker{content:"✓  "}
 .prev-bar{position:sticky;top:0;z-index:7;border:2px solid #D9A441;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+/* v0.42.3: «Volver» en rojo, botón directo al contrato y documentos siempre en hoja blanca */
+.tb-volver,.btn.ghost.tb-volver{background:#C62828;border-color:#C62828;color:#fff}
+.tb-volver:hover{background:#A31F1F;border-color:#A31F1F;color:#fff}
+.btn-contrato{display:block;width:100%;margin-bottom:6px;white-space:nowrap}
+@media screen{.modal-box .doc,.doc{background:#fff;color:#1A1A1A}.doc th,.doc td{color:#1A1A1A}.doc th{background:#EEF4FA}.doc .dh-inst,.doc .dh-t strong{color:#0B3D6E}.doc .dh-meta{color:#333}}
