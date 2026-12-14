@@ -1238,6 +1238,7 @@ async function guardarEst(id) {
   if (!id && fotoNueva) { const fo = fotoNueva; fotoNueva = null; await guard(async () => { await q(db.from('fotos_est').upsert({ estudiante_id: r.id, foto: fo }, { onConflict: 'estudiante_id' })); fotoEst[r.id] = fo; return true; }); }
   S.acud = await all(() => db.from('acudientes').select('*').eq('colegio_id', ctx.colegio_id).order('orden'));
   closeModal(); render();
+  if (!id) setTimeout(() => ofrecerContrato(r.id), 300);
   // v0.34: si un acudiente de la ficha ya tiene cuenta de familia en el colegio (otro hijo), se ofrece darle acceso a este estudiante también
   if (!id) {
     const mails = [...new Set(acs.map(a => a.email).filter(Boolean))];
@@ -6025,7 +6026,18 @@ function firmaContrato(rol, n, doc, conHuella) {
 }
 const docAcud = a => a?.doc ? `${a.tipo_doc || 'CC'} ${a.doc}` : '';
 const fichaAcud = a => a?.nombres ? `<strong>${esc(a.nombres)}</strong>, mayor de edad, identificado(a) con ${esc(docAcud(a) || '__________')}, ${esc((a.parentesco || 'acudiente').toLowerCase())} del estudiante, con domicilio en ${esc(a.direccion || '__________')}, teléfono ${esc(a.telefono || '__________')}${a.email ? ` y correo ${esc(a.email)}` : ''}`
-  : `<em>(segundo acudiente o deudor solidario, para llenar a mano)</em> ${raya('', 260)}, mayor de edad, identificado(a) con C.C. No. ${raya('', 120)}, domiciliado(a) en ${raya('', 200)}`;
+  : `<em>(codeudor, para llenar a mano)</em> ${raya('', 260)}, mayor de edad, identificado(a) con C.C. No. ${raya('', 120)}, domiciliado(a) en ${raya('', 200)}`;
+// v0.38: al matricular (o confirmar la matrícula) se ofrecen de una vez los documentos para firmar
+function ofrecerContrato(eid) {
+  const e = est(eid); if (!e || !(puede('matricula') || vePagos()) || e.estado !== 'Activo') return;
+  openModal('Documentos para firmar la matrícula', `<p>La matrícula de <strong>${esc(nom(e))}</strong> quedó registrada. Imprima y haga firmar:</p>
+    <ol><li><strong>Contrato de matrícula</strong> (firman el colegio, el padre, madre o acudiente y el codeudor).</li>
+    <li><strong>Carta de instrucciones del pagaré</strong> (firman el deudor y el codeudor).</li>
+    <li><strong>Pagaré</strong> (firman el deudor y el codeudor con su huella; el valor y la fecha de vencimiento quedan en blanco, como lo exige la carta de instrucciones).</li></ol>
+    <p class="muted">Todo sale lleno con los datos de la ficha de matrícula. Si falta un dato, corríjalo en la ficha y vuelva a generar los documentos.</p>
+    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Después</button><button class="btn" type="button" onclick="closeModal();generarContrato('${eid}')">Ver e imprimir los documentos</button></div>`);
+}
+window.ofrecerContrato = ofrecerContrato;
 async function generarContrato(eid) {
   const e = est(eid); if (!e) return;
   if (!(puede('matricula') || vePagos() || (isAcud() && mlAbiertaFam() && eid === propio()))) return toast('No tiene permiso para generar contratos');
@@ -6047,9 +6059,9 @@ async function generarContrato(eid) {
   const cfg = S.k.contrato_cfg || {};
   if (!cfg.rep_doc) falta.push('el documento del representante legal');
   if (!(cfg.titular_nit || S.k.nit)) falta.push('el NIT');
-  if (ac.length < 2 || !ac[1]?.nombres || !ac[1]?.doc) falta.push('el segundo acudiente (deudor solidario)');
+  if (ac.filter(a => a.nombres && a.doc).length < 2) falta.push('el codeudor (queda para escribirlo a mano)');
   if (!r.d.conceptos.length) falta.push('los costos del año');
-  showDocs(html, 'Contrato de matrícula, pagaré y carta de instrucciones', nomArchivo('Contrato de matrícula', e));
+  showDocs(html, 'Contrato de matrícula, carta de instrucciones y pagaré', nomArchivo('Contrato de matrícula', e));
   if (falta.length) setTimeout(() => toast(`Faltan datos: ${falta.join(', ')}. Quedan líneas para llenar a mano. ${!cfg.rep_doc ? 'Los datos del colegio se completan en Parametrización › Costos › Contrato de matrícula.' : ''}`), 400);
 }
 function contratoHTML(e, ac, d, ca) {
@@ -6058,7 +6070,8 @@ function contratoHTML(e, ac, d, ca) {
   const g = +anio > +k.anio && g0 ? { grado: g0.grado + 1, nombre: '' } : g0;
   const titular = cfg.titular || k.nombre, nit = cfg.titular_nit || k.nit || '', rep = cfg.rep_nombre || k.rector_nombre || '', repDoc = cfg.rep_doc || '';
   const repCargo = cfg.rep_cargo || 'RECTOR(A) Y REPRESENTANTE LEGAL', ciudad = cfg.ciudad || k.ciudad || '', nMora = cfg.cuotas_mora || 2;
-  const a1 = ac[0], a2 = ac[1]?.nombres ? ac[1] : null;
+  // v0.38: firma como DEUDOR el acudiente responsable de pagos y como CODEUDOR el otro (o quien se escriba a mano)
+  const a1 = ac.find(a => a.responsable_pago && a.nombres) || ac[0], a2 = ac.find(a => a !== a1 && a.nombres) || null;
   const num = `${anio}-${String(e.folio || 0).padStart(4, '0')}`;
   const ps = (k.periodos || []).filter(p => p.inicio || p.fin);
   const vigencia = +anio === +k.anio && ps.length && ps[0].inicio && ps[ps.length - 1].fin ? `del ${fechaLarga(ps[0].inicio)} al ${fechaLarga(ps[ps.length - 1].fin)}` : `de enero a diciembre de ${anio}`;
@@ -6071,7 +6084,7 @@ function contratoHTML(e, ac, d, ca) {
   const rotTot = migr ? `Valor por cobrar desde ${migr < 12 ? MESES[migr + 1].toLowerCase() : 'el año siguiente'} (pagos anteriores al día en el sistema anterior)` : 'Valor total del año lectivo';
   const resN = String(ca.resolucion || '').replace(/^\s*resoluci[oó]n\s*(n[oº°.]*\s*)?/i, '').trim();   // v0.35: sin «Resolución No. RESOLUCIÓN …»
   const res = resN ? `la Resolución No. ${esc(resN)}${ca.fecha_resolucion ? ` del ${fechaLarga(ca.fecha_resolucion)}` : ''}${ca.entidad ? ` de la ${esc(ca.entidad)}` : ''}` : 'la resolución de costos educativos expedida por la Secretaría de Educación para el año lectivo';
-  const contratantes = a2 ? `${fichaAcud(a1)}; y ${fichaAcud(a2)}` : `${fichaAcud(a1)}; y ${fichaAcud(null)}`;
+  const contratantes = `${fichaAcud(a1)}, como DEUDOR(A); y ${fichaAcud(a2)}, como CODEUDOR(A)`;
   const tabla = cs.length ? `<table style="margin:6px 0 8px"><thead><tr><th>Concepto</th><th>Cuotas</th><th style="text-align:right">Valor por cuota</th>${bs.length ? '<th style="text-align:right">Con beca</th>' : ''}<th style="text-align:right">Total del año</th></tr></thead><tbody>
     ${cs.map(c => `<tr><td>${esc(c.nombre)}</td><td>${c.cuotas > 1 ? `${c.cuotas} (${c.meses.map(m => MESES[m].slice(0, 3).toLowerCase()).join(', ')})` : `1 (${MESES[c.meses[0]].toLowerCase()})`}</td><td style="text-align:right">${cop(c.valor_cuota)}</td>${bs.length ? `<td style="text-align:right">${+c.descuento_cuota ? cop(+c.valor_cuota - +c.descuento_cuota) + (c.meses_beca.length < c.cuotas ? `<br><span style="font-size:.85em">(${c.meses_beca.map(m => MESES[m].slice(0, 3).toLowerCase()).join(', ')})</span>` : '') : '—'}</td>` : ''}<td style="text-align:right">${cop(c.total)}</td></tr>`).join('')}
     <tr><td colspan="${bs.length ? 4 : 3}"><strong>${rotTot}</strong></td><td style="text-align:right"><strong>${cop(total)}</strong></td></tr></tbody></table>` : `<p>Matrícula: ${raya('', 140)}; pensión mensual: ${raya('', 140)} por ${raya('', 40)} cuotas; otros cobros: ${raya('', 140)}. Valor total del año: ${raya('', 160)}.</p>`;
@@ -6086,8 +6099,8 @@ function contratoHTML(e, ac, d, ca) {
     ${bs.length ? cl(`<u>Becas, subsidios y descuentos.</u> EL COLEGIO reconoce a EL ESTUDIANTE: ${bs.map(b => `<strong>${esc(b.tipo)}</strong> de ${esc(becaTxt(b))}, por ${esc(b.motivo.toLowerCase())}${b.activa ? '' : ` (retirada; aplica solo hasta ${MESES[Math.min(b.mes_corte || 1, b.mes_hasta)].toLowerCase()})`}`).join('; ')}. El beneficio es personal e intransferible, rige solo para el año lectivo ${anio}, no constituye derecho adquirido ni se renueva automáticamente, y podrá retirarse para las cuotas siguientes, previo aviso escrito, si dejan de cumplirse las condiciones por las que se otorgó.`) : ''}
     ${cl(`<u>Mora.</u> Si LOS PADRES O ACUDIENTES no pagan dentro del plazo, reconocerán intereses de mora, que se pactan a la tasa máxima legal certificada por la Superintendencia Financiera de Colombia (artículo 884 del Código de Comercio), además de los gastos razonables de cobranza que la ley permita. Los intereses pactados nunca excederán el límite legal (usura). Este contrato podrá prestar mérito ejecutivo en los términos del artículo 422 del Código General del Proceso.`)}
     ${cl(`<u>Derecho a la educación.</u> La mora en los pagos no impedirá que EL ESTUDIANTE asista a clases ni presente sus evaluaciones durante el año lectivo contratado. EL COLEGIO cobrará lo debido por los medios previstos en este contrato y en la ley, y solo podrá retener informes o certificados en los casos y con los límites que permitan la ley y la jurisprudencia de la Corte Constitucional.`)}
-    ${cl(`<u>Garantía.</u> Para respaldar las obligaciones de este contrato, LOS PADRES O ACUDIENTES firman en este acto, como deudores solidarios, un <strong>pagaré con espacios en blanco</strong> y su <strong>carta de instrucciones</strong> (artículo 622 del Código de Comercio), que hacen parte de este contrato. EL COLEGIO solo podrá llenarlo según esa carta. Al terminar el contrato a paz y salvo, el pagaré se devuelve o se anula a solicitud de LOS PADRES O ACUDIENTES.`)}
-    ${cl(`<u>Solidaridad.</u> Quienes firman como PADRES O ACUDIENTES responden de manera solidaria e indivisible por todas las obligaciones económicas de este contrato; EL COLEGIO puede exigir el pago total a cualquiera de ellos.`)}
+    ${cl(`<u>Garantía.</u> Para respaldar las obligaciones de este contrato, el padre, madre o acudiente (DEUDOR) y el CODEUDOR firman en este acto, como deudores solidarios, un <strong>pagaré con espacios en blanco</strong> y su <strong>carta de instrucciones</strong> (artículo 622 del Código de Comercio), que hacen parte de este contrato. EL COLEGIO solo podrá llenarlo según esa carta. Al terminar el contrato a paz y salvo, el pagaré se devuelve o se anula a solicitud de LOS PADRES O ACUDIENTES.`)}
+    ${cl(`<u>Solidaridad.</u> Quienes firman como DEUDOR(A) y CODEUDOR(A) responden de manera solidaria e indivisible por todas las obligaciones económicas de este contrato; EL COLEGIO puede exigir el pago total a cualquiera de ellos.`)}
     ${cl(`<u>Obligaciones de EL COLEGIO.</u> (1) Prestar el servicio educativo con calidad, conforme al PEI y a las normas vigentes; (2) contar con docentes idóneos y los recursos necesarios; (3) informar periódicamente el desempeño de EL ESTUDIANTE mediante los informes académicos de cada periodo; (4) respetar el debido proceso en toda actuación de convivencia; (5) proteger los derechos de EL ESTUDIANTE y velar por su integridad y bienestar; (6) expedir los certificados, constancias y documentos que se soliciten, con los costos autorizados; (7) proteger los datos personales conforme a la Ley 1581 de 2012; (8) no exigir que los uniformes, útiles escolares o textos se compren a un proveedor determinado ni de una marca específica.`)}
     ${cl(`<u>Obligaciones de LOS PADRES O ACUDIENTES.</u> (1) Pagar oportunamente la matrícula, las pensiones y los demás cobros; (2) cumplir y hacer cumplir el Manual de Convivencia, que declaran conocer y aceptar; (3) acompañar el proceso formativo de EL ESTUDIANTE y asistir a las reuniones y citaciones (artículo 39 de la Ley 1098 de 2006 y artículo 22 de la Ley 1620 de 2013); (4) proporcionar a EL ESTUDIANTE los útiles, uniformes y elementos necesarios; (5) informar oportunamente las condiciones de salud, de inclusión o las situaciones especiales de EL ESTUDIANTE; (6) mantener actualizados sus datos de contacto; (7) responder por los daños que EL ESTUDIANTE cause a los bienes del colegio o de terceros; (8) asistir a la Escuela de Padres y Madres de Familia y Cuidadores que programe EL COLEGIO (Ley 2025 de 2020).`)}
     ${cl(`<u>Obligaciones de EL ESTUDIANTE.</u> Cumplir el Manual de Convivencia, asistir puntualmente, desarrollar las actividades académicas y respetar a todos los miembros de la comunidad educativa, de acuerdo con su edad y su proceso de formación.`)}
@@ -6096,21 +6109,24 @@ function contratoHTML(e, ac, d, ca) {
     ${cl(`<u>Uso de la imagen de EL ESTUDIANTE.</u> Esta autorización es voluntaria y no afecta la matrícula. LOS PADRES O ACUDIENTES marcan su decisión: &#9744; SÍ autorizo &#9744; NO autorizo a EL COLEGIO para tomar y publicar fotografías y videos de EL ESTUDIANTE en actividades escolares, solo con fines institucionales y educativos (sitio web, redes sociales y piezas del colegio), sin uso comercial, respetando su dignidad y su interés superior (Ley 1098 de 2006 y Ley 1581 de 2012). La autorización puede revocarse en cualquier momento por escrito.`)}
     ${extra.map(t => cl(esc(t).replace(/\n/g, '<br>'))).join('')}
     ${cl(`<u>Aceptación.</u> Las partes declaran haber leído y entendido este contrato. Se firma en ${raya(ciudad, 140)}, el ${fechaLarga(hoy())}, en dos ejemplares del mismo valor, uno para cada parte.`)}
-    <div class="firmas-c">${firmaContrato('EL COLEGIO', rep, repDoc ? `C.C. No. ${repDoc} · ${repCargo}` : repCargo, false)}${firmaContrato('PADRE, MADRE O ACUDIENTE', a1.nombres, docAcud(a1), true)}${firmaContrato('PADRE, MADRE O ACUDIENTE', a2?.nombres, docAcud(a2), true)}</div></section>`;
+    <div class="firmas-c">${firmaContrato('EL COLEGIO', rep, repDoc ? `C.C. No. ${repDoc} · ${repCargo}` : repCargo, false)}${firmaContrato('ACUDIENTE (DEUDOR)', a1.nombres, docAcud(a1), true)}${firmaContrato('CODEUDOR(A)', a2?.nombres, docAcud(a2), true)}</div></section>`;
   const deud = [a1, a2];
-  const lineaDeudores = deud.map(a => a?.nombres ? `<strong>${esc(a.nombres)}</strong>, identificado(a) con ${esc(docAcud(a))}` : `${raya('', 240)}, identificado(a) con C.C. No. ${raya('', 110)}`).join(' y ');
+  const lineaDeudores = deud.map((a, i) => (a?.nombres ? `<strong>${esc(a.nombres)}</strong>, identificado(a) con ${esc(docAcud(a))}` : `${raya('', 240)}, identificado(a) con C.C. No. ${raya('', 110)}`) + (i ? ', en calidad de CODEUDOR(A)' : ', en calidad de DEUDOR(A)')).join(' y ');
+  // v0.38: el pagaré sale con el deudor y el codeudor de la ficha de matrícula; el valor y la fecha de vencimiento quedan EN BLANCO
+  // (solo se llenan según la carta de instrucciones, artículo 622 del Código de Comercio)
+  const parte = (a, rol) => a?.nombres ? `<strong>${esc(a.nombres)}</strong>, identificado(a) con ${esc(docAcud(a) || 'C.C. No. ______________')}, en calidad de ${rol}` : `${raya('', 260)}, identificado(a) con C.C. No. ${raya('', 130)}, en calidad de ${rol}`;
   const pagare = `<section class="doc contrato">${docHead('Pagaré', `No. ${num}<br>Respalda el contrato No. ${num}`)}
     <div class="dgrid" style="grid-template-columns:1fr 1fr"><div><span>Valor</span>$ ____________________</div><div><span>Fecha de vencimiento</span>_____ de ______________ de ______</div><div><span>Beneficiario</span>${esc(titular)}${nit ? ` · NIT ${esc(nit)}` : ''}</div><div><span>Lugar de pago</span>${ciudad ? esc(ciudad) : '____________________'}</div></div>
-    <p>Nosotros, ${lineaDeudores}, mayores de edad, obrando en nombre propio, nos obligamos a pagar de manera <strong>solidaria, incondicional e indivisible</strong> a la orden de <strong>${esc(titular)}</strong>${nit ? `, NIT ${esc(nit)}` : ''}, o a quien represente sus derechos, en la ciudad de ${raya(ciudad, 160)}, la suma de <strong>$ ____________________ (________________________________________________ pesos m/cte)</strong>, el día ______ del mes de ______________ del año ________.</p>
+    <p>Nosotros, ${parte(a1, 'DEUDOR(A)')}, y ${parte(a2, 'CODEUDOR(A)')}, mayores de edad, obrando en nombre propio, nos obligamos a pagar de manera <strong>solidaria, incondicional e indivisible</strong> a la orden de <strong>${esc(titular)}</strong>${nit ? `, NIT ${esc(nit)}` : ''}, o a quien represente sus derechos, en la ciudad de ${raya(ciudad, 160)}, la suma de <strong>$ ____________________ (________________________________________________ pesos m/cte)</strong>, el día ______ del mes de ______________ del año ________.</p>
     <p>En caso de mora pagaremos, sobre el capital, intereses moratorios a la tasa máxima legal certificada por la Superintendencia Financiera de Colombia, sin perjuicio de las acciones legales del acreedor. Serán de nuestro cargo los gastos de cobranza judicial y extrajudicial que la ley permita.</p>
     <p>Renunciamos a la presentación para el pago, al aviso de rechazo y al protesto. Autorizamos expresamente al tenedor para llenar los espacios en blanco de este pagaré conforme a la carta de instrucciones que firmamos en la misma fecha (artículo 622 del Código de Comercio). Cualquiera de los firmantes puede ser requerido por el total.</p>
     <p>Se firma en ${raya(ciudad, 140)}, el ${fechaLarga(hoy())}.</p>
-    <div class="firmas-c">${firmaContrato('DEUDOR(A) SOLIDARIO(A)', a1.nombres, docAcud(a1), true)}${firmaContrato('DEUDOR(A) SOLIDARIO(A)', a2?.nombres, docAcud(a2), true)}</div></section>`;
+    <div class="firmas-c">${firmaContrato('DEUDOR(A)', a1.nombres, docAcud(a1), true)}${firmaContrato('CODEUDOR(A)', a2?.nombres, docAcud(a2), true)}</div></section>`;
   const carta = `<section class="doc contrato">${docHead('Carta de instrucciones', `Pagaré No. ${num}`)}
     <p>${raya(ciudad, 140)}, ${fechaLarga(hoy())}</p>
     <p>Señores<br><strong>${esc(titular)}</strong>${nit ? `<br>NIT ${esc(nit)}` : ''}<br>${esc(k.nombre)}<br>${esc([k.direccion, k.ciudad].filter(Boolean).join(', '))}</p>
-    <p><strong>Referencia:</strong> instrucciones para llenar el pagaré No. ${num}, firmado con espacios en blanco.</p>
-    <p>Nosotros, ${lineaDeudores}, de conformidad con el artículo 622 del Código de Comercio, autorizamos de manera expresa e irrevocable a ${esc(titular)}, o a quien represente sus derechos, para llenar los espacios en blanco del pagaré de la referencia, que firmamos como deudores solidarios para respaldar el contrato de prestación de servicios educativos No. ${num} de <strong>${esc(nom(e))}</strong> (${esc(e.tipo_doc)} ${esc(e.doc)}), según estas instrucciones:</p>
+    <p><strong>Referencia:</strong> instrucciones para llenar el pagaré No. ${num}, firmado en blanco.</p>
+    <p>Nosotros, ${lineaDeudores}, de conformidad con el artículo 622 del Código de Comercio, autorizamos de manera expresa e irrevocable a ${esc(titular)}, o a quien represente sus derechos, para llenar los espacios en blanco del pagaré de la referencia, que firmamos como deudor(a) y codeudor(a) solidarios para respaldar el contrato de prestación de servicios educativos No. ${num} de <strong>${esc(nom(e))}</strong> (${esc(e.tipo_doc)} ${esc(e.doc)}), según estas instrucciones:</p>
     <ol class="carta">
       <li><strong>Cuándo:</strong> el pagaré podrá llenarse cuando estemos en mora en el pago de <strong>${nMora}</strong> o más cuotas o cobros de ese contrato, o cuando el contrato termine (por cualquier causa) y quede un saldo pendiente.</li>
       <li><strong>Valor:</strong> será la suma de lo que debamos al momento de llenarlo por matrícula, pensiones y demás cobros de este contrato y de sus renovaciones para años siguientes, según el estado de cuenta del colegio. Los intereses de mora y los gastos de cobranza no se suman al capital del pagaré: se cobran aparte, conforme a la ley.</li>
@@ -6122,8 +6138,8 @@ function contratoHTML(e, ac, d, ca) {
       <li>Declaramos que recibimos copia de esta carta y del pagaré, y que conocemos que el pagaré, una vez lleno, presta mérito ejecutivo.</li>
     </ol>
     <p>Atentamente,</p>
-    <div class="firmas-c">${firmaContrato('DEUDOR(A) SOLIDARIO(A)', a1.nombres, docAcud(a1), true)}${firmaContrato('DEUDOR(A) SOLIDARIO(A)', a2?.nombres, docAcud(a2), true)}</div></section>`;
-  return contrato + pagare + carta;
+    <div class="firmas-c">${firmaContrato('DEUDOR(A)', a1.nombres, docAcud(a1), true)}${firmaContrato('CODEUDOR(A)', a2?.nombres, docAcud(a2), true)}</div></section>`;
+  return contrato + carta + pagare;   // v0.38: en el orden en que se firman
 }
 // Parametrización › Costos: datos del contrato de matrícula
 function panelContrato() {
@@ -6913,6 +6929,7 @@ async function confirmarMl(eid, ok) {
   const r = await guard(() => q(db.rpc('ml_confirmar', { p_est: eid, p_ok: ok, p_obs: obs })), ok ? 'Matrícula confirmada' : 'Confirmación quitada');
   if (r === undefined) return;
   await prepAdmisiones(); render();
+  if (ok) setTimeout(() => ofrecerContrato(eid), 300);
 }
 function exportarMl() {
   const m = Object.fromEntries((ADM.ml || []).map(x => [x.estudiante_id, x]));
