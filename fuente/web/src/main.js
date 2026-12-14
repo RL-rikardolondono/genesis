@@ -586,9 +586,9 @@ async function arrancar() {
   me = sess.user;
   superadmin = !!(await guard(() => q(db.rpc('soy_superadmin'))));
   ctxs = (await guard(() => all(() => db.from('miembros')
-    .select('id,rol,colegio_id,estudiante_id,nombre,activo,colegios(nombre,ciudad,telefono),estudiantes(nombres,apellidos)')
+    .select('id,rol,colegio_id,estudiante_id,nombre,activo,colegios(nombre,ciudad,telefono,demo),estudiantes(nombres,apellidos)')
     .eq('user_id', me.id).eq('activo', true).order('id')))) || [];
-  ctxs = ctxs.filter(m => m.colegios);
+  ctxs = ctxs.filter(m => m.colegios).sort((x, y) => (x.colegios.demo ? 1 : 0) - (y.colegios.demo ? 1 : 0));   // v0.42.2: los colegios reales primero; la demo nunca abre por defecto
   if (store.get('verif')) { authMode = 'verificar'; return authScreen(); }   // v0.25: verificación de un documento
   if (store.get('adm')) { authMode = 'admision'; return authScreen(); }   // v0.24: viene del enlace de admisiones
   if (!ctxs.length) {
