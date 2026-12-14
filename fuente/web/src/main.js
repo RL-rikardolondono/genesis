@@ -780,6 +780,7 @@ function barraSup() {
     <button class="btn ghost sm" type="button" onclick="go('inicio')" ${view === 'inicio' ? 'aria-current="page"' : ''}>Inicio</button>
     ${isFam() || atiende() || manejaPagos() ? `<button class="btn ghost sm tb-avisos" type="button" onclick="verAvisos()" title="Avisos" aria-label="Avisos"><span aria-hidden="true">🔔</span>${totalNov() ? `<span class="badge">${totalNov()}</span>` : ''}</button>` : ''}
     <button class="btn ghost sm tb-perfil" type="button" onclick="elegirPerfil()" title="Cambiar de perfil o de colegio"><span class="muted tb-l">Usted está como</span> <span class="rol-chip rol-${ctx.rol}">${per}</span><span class="tb-l">${S?.k?.demo ? ' <span class="tag">Demostración</span>' : ''}</span> <span aria-hidden="true">▾</span></button>
+    ${(isDir() || isDoc() || isTes()) && !ctx._prev && !S?.k?.demo ? `<button class="btn ghost sm" type="button" onclick="verComoEst()" title="Ver la app como la ve un estudiante del curso"><span aria-hidden="true">👁</span><span class="tb-l"> Ver como estudiante</span></button>` : ''}
     <button class="btn ghost sm tb-salir" type="button" onclick="salirApp()"><span class="tb-l">${S?.k?.demo ? 'Salir de la demostración' : 'Cerrar sesión'}</span><span class="tb-s">Salir</span></button></div>`;
 }
 function elegirPerfil() {
@@ -812,6 +813,7 @@ function render() {
   if (modo === 'colegio' && S?.estado?.en_prueba && S.estado.cobro !== 'cerrada' && esRector()) $('#view').insertAdjacentHTML('afterbegin', avisoPrueba());
   if (modo === 'colegio' && S?.k?.demo) $('#view').insertAdjacentHTML('beforeend', ctaDemo());
   if (modo === 'colegio' && ctx && v.id === 'inicio' && !isFam()) { const h = porAprobarHTML() + novStaffHTML(), f = $('#view').firstElementChild; if (h) f ? f.insertAdjacentHTML('afterend', h) : $('#view').insertAdjacentHTML('afterbegin', h); }
+  if (modo === 'colegio' && ctx?._prev) $('#view').insertAdjacentHTML('afterbegin', `<div class="note prev-bar">👁 Está viendo la app como el <strong>estudiante de prueba de ${esc(grupo(est(ctx.estudiante_id)?.grupo_id)?.nombre || '')}</strong>. Es solo para mirar: lo que haga aquí no queda como de un estudiante real. <button class="btn sm" type="button" onclick="salirVista()">Volver a mi perfil</button></div>`);
   if (modo === 'colegio' && ctx) $('#view').insertAdjacentHTML('afterbegin', barraSup());
   if (v.id === 'estudiantes') drawEst();
   setTimeout(marcarDeslizables, 0);
@@ -1050,7 +1052,7 @@ function drawEst() {
   $('#estTbl').innerHTML = l.length ? `<table><thead><tr><th>Folio</th><th>Estudiante</th><th>Documento</th><th>Grupo</th><th>Acudiente</th><th>Accesos</th><th>Estado</th><th></th></tr></thead><tbody>
   ${l.map(e => {
     const fam = familiaDe(e.id), a1 = acudDe(e.id)[0];
-    return `<tr class="${e.estado === 'Activo' ? '' : 'dim'}"><td>${e.folio}</td><td><strong>${esc(e.apellidos)}</strong> ${esc(e.nombres)} ${e.piar ? '<span class="tag piar">PIAR</span>' : ''}${e.recomendaciones_medicas ? ' <span class="tag t2" title="' + esc(e.recomendaciones_medicas) + '">Salud</span>' : ''}${e.estado === 'Activo' && !e.autoriza_datos ? ' <span class="tag t3" title="Falta la autorización de tratamiento de datos (Ley 1581)">Sin autorización de datos</span>' : ''}${e.estado === 'Activo' && fichaIncompleta(e) ? ' <span class="tag t3" title="Faltan datos que pide el SIMAT. Abra Editar ficha para completarlos">Ficha incompleta</span>' : ''}</td><td>${e.tipo_doc} ${esc(e.doc)}</td><td>${esc(grupo(e.grupo_id)?.nombre || '—')}</td>
+    return `<tr class="${e.estado === 'Activo' ? '' : 'dim'}"><td>${e.folio}</td><td><strong>${esc(e.apellidos)}</strong> ${esc(e.nombres)} ${e.control ? '<span class="tag" title="Estudiante de prueba del curso: no genera cobros; sirve para «Ver como estudiante»">PRUEBA</span>' : ''}${e.piar ? '<span class="tag piar">PIAR</span>' : ''}${e.recomendaciones_medicas ? ' <span class="tag t2" title="' + esc(e.recomendaciones_medicas) + '">Salud</span>' : ''}${e.estado === 'Activo' && !e.autoriza_datos ? ' <span class="tag t3" title="Falta la autorización de tratamiento de datos (Ley 1581)">Sin autorización de datos</span>' : ''}${e.estado === 'Activo' && fichaIncompleta(e) ? ' <span class="tag t3" title="Faltan datos que pide el SIMAT. Abra Editar ficha para completarlos">Ficha incompleta</span>' : ''}</td><td>${e.tipo_doc} ${esc(e.doc)}</td><td>${esc(grupo(e.grupo_id)?.nombre || '—')}</td>
     <td>${esc(a1?.nombres || e.acudiente_nombre || '')}<br><span class="muted">${esc(a1?.telefono || e.acudiente_tel || '')}</span></td>
     <td>${fam.map(m => `<span class="tag" title="${esc(m.email)}">${ROL_TXT[m.rol]}${m.user_id ? '' : ' pendiente'}</span>`).join(' ')} <button class="btn ghost sm" type="button" onclick="formFamilia('${e.id}')">Invitar</button></td>
     <td>${e.estado}${e.fecha_retiro ? `<br><span class="muted">${fmtF(e.fecha_retiro)}</span>` : ''}</td>
@@ -1306,7 +1308,7 @@ async function prepMatriculas() { await cargarSubCfg();
 const anMat = () => (+hoy().slice(0, 4) === S.k.anio && +hoy().slice(5, 7) >= 10) ? S.k.anio + 1 : S.k.anio;
 function vMatriculas() {
   const k = S.k, an = anMat(), pre = an > k.anio, abierta = (k.matricula_anio || 0) === an;
-  const act = S.ests.filter(e => e.estado === 'Activo' && !(pre && abierta && esGraduando(e)));
+  const act = S.ests.filter(e => e.estado === 'Activo' && !e.control && !(pre && abierta && esGraduando(e)));
   const pend = S.ests.filter(e => e.estado === 'Pendiente').sort((a, b) => (grupo(a.grupo_id)?.grado ?? 0) - (grupo(b.grupo_id)?.grado ?? 0) || nom(a).localeCompare(nom(b), 'es'));
   const m = Object.fromEntries((ADM.ml || []).map(x => [x.estudiante_id, x]));
   const conf = pre && abierta ? act.filter(e => mlEstado(m[e.id]) === 'Confirmada').length : 0;
@@ -1360,6 +1362,25 @@ function matNuevo() {
   if (anMat() > S.k.anio) S.matSig = true;
   formEst('');
 }
+// v0.42: «Ver como estudiante» — docentes y administrativos entran sin contraseña como el estudiante de prueba de un curso
+async function verComoEst() {
+  let ctl = S.ests.filter(e => e.control && e.estado === 'Activo');
+  if (ctl.length < S.grupos.length && (isDir() || puede('matricula'))) {
+    const n = await guard(() => q(db.rpc('crear_estudiantes_control', { p_colegio: ctx.colegio_id })));
+    if (n) { S.ests = await all(() => db.from('estudiantes').select('*').eq('colegio_id', ctx.colegio_id).order('apellidos').order('nombres').order('id')); ctl = S.ests.filter(e => e.control && e.estado === 'Activo'); }
+  }
+  const gs = (isDoc() ? S.grupos.filter(g => S.misGrupos.includes(g.id)) : S.grupos).map(g => ({ g, e: ctl.find(e => e.grupo_id === g.id) })).filter(x => x.e);
+  if (!gs.length) return toast(isDoc() ? 'Aún no hay estudiante de prueba en sus cursos. Pida a la rectoría que entre una vez a «Ver como estudiante»' : 'No hay cursos creados');
+  openModal('Ver como estudiante', `<p>Elija el curso. Entrará como el <strong>estudiante de prueba</strong> de ese curso y verá la app tal como la ve un estudiante: su inicio, horario, boletines, campus virtual y gemas.</p>
+    <div class="mat-grid">${gs.map(({ g, e }) => `<button class="mat-tile" type="button" onclick="entrarVista('${e.id}')"><span class="mat-ico" aria-hidden="true">🎒</span><span><strong>${esc(g.nombre)}</strong><small>${esc(gradoTxt(g.grado))}</small></span></button>`).join('')}</div>
+    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Cerrar</button></div>`);
+}
+function entrarVista(eid) {
+  const e = est(eid); if (!e) return;
+  S.ctxReal = ctx; ctx = { ...ctx, rol: 'estudiante', estudiante_id: eid, estudiantes: { nombres: e.nombres }, _prev: true };
+  closeModal(); go('inicio');
+}
+function salirVista() { if (!S.ctxReal) return; ctx = S.ctxReal; S.ctxReal = null; go('inicio'); }
 function formRetiro(id) {
   const e = est(id);
   openModal(`Retiro de ${nom(e)}`, `<p>Desde el mes siguiente a la fecha de retiro el sistema deja de generarle cobros. Su historial y sus pagos se conservan.</p>
@@ -2394,7 +2415,7 @@ async function guardarConcepto(id) { if (dinMalEn()) return;
 let cierre = [];
 async function prepCierre() {
   const gs = S.grupos.slice(); for (let i = 0; i < gs.length; i += 6) await Promise.all(gs.slice(i, i + 6).map(g => cargarGrupo(g.id)));   // v0.33: en paralelo (colegios grandes)
-  cierre = S.ests.filter(e => e.estado === 'Activo').map(e => {
+  cierre = S.ests.filter(e => e.estado === 'Activo' && !e.control).map(e => {
     const g = grupo(e.grupo_id);
     // v0.23: en ciclos, CLEI 4 pasa al CLEI 5 del primer semestre; CLEI 5 del segundo semestre pasa al CLEI 6 del primer semestre
     const sinT0 = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
@@ -5812,7 +5833,7 @@ Object.assign(window, { formBoldColegio, guardarBoldColegio, quitarBoldColegio, 
 });
 Object.assign(window, { marcarPiar, guardarMarcaPiar, calcularHoras, imprimirHorario, bancoPreguntas, ponerTema, toast, dlgFin, previaImg, conFecha, fhTxt, guardarPermisos, permisosDefecto, pedirCambioAut, resolverCambioAut, campusTab, formCurso, guardarCurso, reiniciarCurso, copiarUnidad, hacerCopiaUnidad });
 Object.assign(window, { flashOk, admNombreColegio, cargarRet });   // v0.34
-Object.assign(window, { matricularAnt, matAntiguos, matNuevo, guardarNuevoSig });   // v0.40
+Object.assign(window, { matricularAnt, matAntiguos, matNuevo, guardarNuevoSig, verComoEst, entrarVista, salirVista });   // v0.40–0.42
 resetS();
 admTomarEnlace();
 verifTomarEnlace();
