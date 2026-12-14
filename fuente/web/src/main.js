@@ -679,11 +679,11 @@ const VIEWS = [
 // Menú lateral por secciones (regla general: nada de listas largas grises)
 const MENU = [
   { t: '', ids: ['inicio', 'matriculas'] },
+  { t: 'Pagos y tienda', c: 'ambar', ids: ['pagos', 'cuenta', 'documentos', 'tienda', 'pedidos', 'docsol'] },
   { t: 'Académico', c: 'azul', ids: ['notas', 'asistencia', 'boletines', 'observador', 'piar', 'academico', 'certgrados', 'horario', 'utiles'] },
   { t: 'Campus virtual', c: 'violeta', ids: ['campus', 'gemas'] },
   { t: 'Comunicación', c: 'verde', ids: ['comunicados', 'mensajes', 'citas', 'autorizaciones', 'cronograma', 'galeria'] },
   { t: 'Estudiantes y familias', c: 'teal', ids: ['estudiantes', 'admisiones', 'matlinea', 'familia', 'contactos', 'excusas'] },
-  { t: 'Pagos y tienda', c: 'ambar', ids: ['pagos', 'cuenta', 'documentos', 'tienda', 'pedidos', 'docsol'] },
   { t: 'Administración', c: 'gris', ids: ['config', 'usuarios'] },
 ];
 const ICO = { matriculas: '📋', certgrados: '🎓', admisiones: '🎒', matlinea: '📝', documentos: '📑', docsol: '📑', campus: '💻', gemas: '💎', inicio: '🏠', notas: '✏️', asistencia: '✅', boletines: '📄', observador: '📝', piar: '🧩', academico: '📊', horario: '🕒', utiles: '🎒', comunicados: '📢', mensajes: '💬', citas: '📅', autorizaciones: '✍️', cronograma: '🗓️', galeria: '📷', estudiantes: '🎓', familia: '🪪', contactos: '📇', excusas: '📩', pagos: '💰', cuenta: '💳', tienda: '🛍️', pedidos: '📦', config: '⚙️', usuarios: '👥' };
@@ -759,7 +759,12 @@ function avisoCuota() {
     ${isAcud() ? `<button class="btn sm" type="button" onclick="go('cuenta')">Pagar ahora</button>` : ''}</div>`;
 }
 function quien() { return `${rolLbl(ctx)}: ${ctx.nombre}`; }
+// v0.43.9: cada usuario elige color oscuro o claro (queda guardado para ese usuario en ese equipo)
+const temaColor = () => store.get('color:' + (me?.id || '')) || store.get('color') || 'oscuro';
+function aplicarColor() { const t = temaColor(); ['tema-oscuro', 'tema-oscuro-fuente'].forEach(id => { const el = document.getElementById(id); if (el) el.media = t === 'claro' ? 'not all' : 'all'; }); }
+window.cambiarColor = () => { const t = temaColor() === 'claro' ? 'oscuro' : 'claro'; store.set('color:' + (me?.id || ''), t); store.set('color', t); aplicarColor(); renderSide(); toast(t === 'claro' ? 'Pantalla en color claro' : 'Pantalla en color oscuro'); };
 function renderSide() {
+  aplicarColor();
   const side = $('#nav');
   if (modo === 'plataforma') {
     $('#ctxBox').innerHTML = `<div class="who">Superadministrador</div>`;
@@ -768,7 +773,7 @@ function renderSide() {
     $('#ctxBox').innerHTML = ctxs.length > 1
       ? `<label class="role"><span class="muted" style="font-size:.85rem">Colegio y perfil</span><select class="ctx" onchange="entrarContexto(this.value)">${ctxs.map(m => opt(m.id, ctxLabel(m), ctx.id)).join('')}</select></label>`
       : `<div class="who">${S?.k?.logo ? `<img src="${imgSrc(S.k.logo)}" alt="" style="max-height:48px;max-width:120px;display:block;margin-bottom:6px">` : ''}<strong>${esc(ctx.colegios.nombre)}</strong><br><span class="rol-chip rol-${ctx.rol}">${esc(rolLbl(ctx))}</span> ${esc(ctx.nombre || '')}</div>`;
-    $('#ctxBox').insertAdjacentHTML('beforeend', `<div class="who-acc"><button class="linkbtn" type="button" onclick="verManuales()">📘 Manual</button> · <button class="linkbtn" type="button" onclick="formAvisos()">🔔 Avisos</button></div>`);
+    $('#ctxBox').insertAdjacentHTML('beforeend', `<div class="who-acc"><button class="linkbtn" type="button" onclick="verManuales()">📘 Manual</button> · <button class="linkbtn" type="button" onclick="formAvisos()">🔔 Avisos</button> · <button class="linkbtn" type="button" onclick="cambiarColor()" title="Cambiar el color de la pantalla">${temaColor() === 'claro' ? '🌙 Oscuro' : '☀️ Claro'}</button></div>`);
     side.innerHTML = menuHTML();
   }
   $('#foot').innerHTML = `${esc(me?.email || '')}<br>
