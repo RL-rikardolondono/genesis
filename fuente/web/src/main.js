@@ -767,7 +767,7 @@ function renderSide() {
   } else {
     $('#ctxBox').innerHTML = ctxs.length > 1
       ? `<label class="role"><span class="muted" style="font-size:.85rem">Colegio y perfil</span><select class="ctx" onchange="entrarContexto(this.value)">${ctxs.map(m => opt(m.id, ctxLabel(m), ctx.id)).join('')}</select></label>`
-      : `<div class="who">${S?.k?.logo ? `<img src="${imgSrc(S.k.logo)}" alt="" style="max-height:48px;max-width:120px;display:block;margin-bottom:6px">` : ''}<strong>${esc(ctx.colegios.nombre)}</strong><br><span class="rol-chip rol-${ctx.rol}">${ROL_TXT[ctx.rol]}</span> ${esc(ctx.nombre || '')}</div>`;
+      : `<div class="who">${S?.k?.logo ? `<img src="${imgSrc(S.k.logo)}" alt="" style="max-height:48px;max-width:120px;display:block;margin-bottom:6px">` : ''}<strong>${esc(ctx.colegios.nombre)}</strong><br><span class="rol-chip rol-${ctx.rol}">${esc(rolLbl(ctx))}</span> ${esc(ctx.nombre || '')}</div>`;
     $('#ctxBox').insertAdjacentHTML('beforeend', `<div class="who-acc"><button class="linkbtn" type="button" onclick="verManuales()">📘 Manual</button> · <button class="linkbtn" type="button" onclick="formAvisos()">🔔 Avisos</button></div>`);
     side.innerHTML = menuHTML();
   }
@@ -1071,9 +1071,16 @@ function drawEst() {
 async function avisoDeudaDoc(eid) {
   if (!vePagos()) return true;
   const [f, prev] = await Promise.all([q(db.rpc('estado_cuenta', { p_estudiante: eid, p_anio: S.k.anio })).catch(() => []), deudasAnteriores(eid).catch(() => [])]);
-  const v = f.filter(x => esVenc(x, S.k.anio)).reduce((a, x) => a + +x.saldo, 0) + prev.reduce((a, x) => a + +x.saldo, 0);
+  const fv = f.filter(x => esVenc(x, S.k.anio) && +x.saldo > 0), pv = prev.filter(x => +x.saldo > 0);
+  const v = fv.reduce((a, x) => a + +x.saldo, 0) + pv.reduce((a, x) => a + +x.saldo, 0);
   if (!v) return true;
-  return confirmar(`${nom(est(eid))} tiene ${cop(v)} pendientes a la fecha (vencidos o que vencen hoy). ¿Entregar el documento de todas formas?${Object.values(S.k.doc_precios || {}).some(p => +p > 0) ? '\nSi el colegio cobra los documentos, la familia los pide y paga en «Documentos».' : ''}`, 'Sí, entregar');
+  // v0.43.5: se ve QUÉ se debe y se puede registrar el pago ahí mismo (efectivo, transferencia, Bre-B…) antes de entregar el documento
+  const filas = [...pv.map(x => `<li>${esc(x.concepto || 'Cobro')} ${x.anioCobro || ''}: <strong>${cop(x.saldo)}</strong></li>`), ...fv.map(x => `<li>${esc(x.concepto || 'Cobro')}${MESES[x.mes] ? ' ' + MESES[x.mes] : ''}: <strong>${cop(x.saldo)}</strong></li>`)].join('');
+  const r = await dialogo(`<p><strong>${esc(nom(est(eid)))}</strong> tiene <strong>${cop(v)}</strong> pendientes a la fecha (vencidos o que vencen hoy):</p><ul style="margin:6px 0 10px 18px">${filas}</ul>
+    <p class="muted" style="margin:0 0 10px">Si la familia ya pagó, oprima «Registrar pago» y anote cómo pagó (efectivo, transferencia, Bre-B…) y la referencia. Así el documento sale sin deuda y queda el soporte.</p>
+    <div class="modal-foot"><button class="btn ghost" type="button" onclick="dlgFin(false)">Cancelar</button><button class="btn ghost" type="button" onclick="dlgFin('pagar')">💵 Registrar pago</button><button class="btn" type="button" onclick="dlgFin(true)">Entregar de todas formas</button></div>`);
+  if (r === 'pagar') { await abrirCuenta(eid); return false; }
+  return r === true;
 }
 async function accionEst(id, a) {
   if (a === 'editar') return formEst(id);
