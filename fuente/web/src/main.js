@@ -967,7 +967,7 @@ function vInicio() {
   }
   if (isFam() && est(propio()) && est(propio()).estado !== 'Activo') {
     const ee = est(propio());
-    return hola(`${saludo()}, ${esc(primero(ctx.nombre))}`, esc(S.k.nombre)) + `<div class="panel"><h2>${esc(ee.nombres)} figura como ${esc(ee.estado.toLowerCase())}(a) en el colegio</h2>
+    return hola(`${saludo()}, ${esc(primero(ctx.nombre))}`, esc(S.k.nombre)) + `<div class="panel"><h2>${ee.estado === 'Pendiente' ? `${esc(ee.nombres)} aún no está matriculado(a) para ${S.k.anio}` : `${esc(ee.nombres)} figura como ${esc(ee.estado.toLowerCase())}(a) en el colegio`}</h2>${ee.estado === 'Pendiente' ? `<p>Acérquese a la secretaría del colegio para hacer la matrícula ${S.k.anio}. Mientras tanto puede consultar el estado de cuenta y pedir documentos.</p>` : ''}
       <p>${ee.estado === 'Graduado' ? '¡Felicitaciones por el grado! ' : ''}La información de los años cursados sigue guardada. ${isAcud() ? (alDia() ? 'Puede pedir constancias y certificados en <button class="linkbtn" type="button" onclick="go(\'documentos\')">Documentos</button> y consultar el estado de cuenta.' : 'Para pedir constancias y certificados, primero póngase al día: <button class="linkbtn" type="button" onclick="go(\'cuenta\')">Ver estado de cuenta</button>.') : 'Las constancias y certificados los pide su acudiente desde Colegio-IA.'}</p>
       <p class="muted">Si cree que esto es un error, comuníquese con la secretaría del colegio${S.k?.telefono ? ` (teléfono ${esc(S.k.telefono)})` : ''}.</p></div>` + redesHTML();
   }
@@ -975,7 +975,7 @@ function vInicio() {
   if (isDir()) {
     const r = resumen || {}; const pct = r.esperadas ? Math.round(r.registradas / r.esperadas * 100) : 0;
     return hola(`${saludo()}, ${esc(primero(ctx.nombre))}`, `${esc(S.k.nombre)}. Año lectivo ${S.k.anio}, periodo ${pa} en curso.`) + avisoPeriodoInicio() +
-      (veAdm() ? `<button class="mat-ini" type="button" onclick="go('matriculas')"><span class="mat-ico" aria-hidden="true">📋</span><span><strong>Matrículas ${S.k.anio + 1}</strong><small>Antiguos, nuevos, costos, contratos y cierre de año</small></span><span aria-hidden="true">›</span></button>` : '') +
+      (veAdm() ? `<button class="mat-ini" type="button" onclick="go('matriculas')"><span class="mat-ico" aria-hidden="true">📋</span><span><strong>Matrículas ${anMat()}</strong><small>Antiguos, nuevos, costos, contratos y cierre de año</small></span><span aria-hidden="true">›</span></button>` : '') +
       `<div class="stats">
         <div class="stat"><div class="n">${nf(r.activos ?? 0)}</div><div class="l">Estudiantes activos</div></div>
         <div class="stat"><div class="n">${r.grupos ?? 0}</div><div class="l">Grupos</div></div>
@@ -1035,7 +1035,7 @@ function vEstudiantes() {
     avisoTopePlan(act.length) + (S.grupos.length ? '' : '<div class="note">Antes de matricular, cree los cursos en <button class="linkbtn" type="button" onclick="go(\'config\')">Parametrización</button>.</div>') +
     `<div class="panel"><div class="toolbar">
       <label class="field"><span>Grupo</span><select onchange="sel.fg=this.value;drawEst()"><option value="">Todos</option>${S.grupos.map(g => opt(g.id, g.nombre, sel.fg)).join('')}</select></label>
-      <label class="field"><span>Estado</span><select onchange="sel.fe=this.value;drawEst()">${['Activo', 'Retirado', 'Graduado', ''].map(x => opt(x, x || 'Todos', sel.fe ?? 'Activo')).join('')}</select></label>
+      <label class="field"><span>Estado</span><select onchange="sel.fe=this.value;drawEst()">${['Activo', 'Pendiente', 'Retirado', 'Graduado', ''].map(x => opt(x, x === 'Pendiente' ? 'Por matricular' : x || 'Todos', sel.fe ?? 'Activo')).join('')}</select></label>
       <label class="field"><span>Buscar</span><input type="search" value="${esc(sel.q)}" placeholder="Nombre o documento" oninput="sel.q=this.value;drawEst()"></label>
       <span class="muted" style="margin-left:auto" id="estCnt">${pl(act.length, "activo", "activos")}</span></div>
       <div class="tbl fija-der fija-2" id="estTbl"></div></div>`;
@@ -1112,13 +1112,14 @@ function filaAcud(a, i) {
     </div></fieldset>`;
 }
 function formEst(id) {
-  const sig = !id && S.matSig, anS = S.k.anio + 1; S.matSig = false;
-  const e = id ? est(id) : { tipo_doc: '', grupo_id: sel.fg || S.grupos[0]?.id, jornada: 'Mañana', situacion: 'Nuevo', pais_origen: 'Colombia', fecha_matricula: hoy(), piar: false };
+  const sig = !id && S.matSig, anS = S.k.anio + 1, ant = !!id && S.matAnt === id; S.matSig = false; S.matAnt = null;
+  const fIni = hoy() < `${S.k.anio}-01-01` ? `${S.k.anio}-01-01` : hoy();
+  const e = id ? (ant ? { ...est(id), fecha_matricula: est(id).fecha_matricula && est(id).fecha_matricula >= `${S.k.anio}-01-01` ? est(id).fecha_matricula : fIni } : est(id)) : { tipo_doc: '', grupo_id: sel.fg || S.grupos[0]?.id, jornada: 'Mañana', situacion: 'Nuevo', pais_origen: 'Colombia', fecha_matricula: fIni, piar: false };
   const ac = id ? acudDe(id) : [];
   if (id && !ac.length && e.acudiente_nombre) ac.push({ nombres: e.acudiente_nombre, telefono: e.acudiente_tel || '', responsable_pago: true });
   while (ac.length < 2) ac.push({});
   fotoNueva = null; setTimeout(() => cargarFotoFicha(id), 0);
-  openModal(id ? `Ficha de ${nom(e)}` : sig ? `Matricular estudiante nuevo ${anS}` : `Matricular estudiante en ${S.k.anio}`, `${sig ? `<div class="note">Matrícula para el año <strong>${anS}</strong>. El estudiante entra a su curso cuando se haga el Cierre de año ${S.k.anio}; ahí también se suben la foto y se imprimen el contrato y el pagaré.</div>` : !id ? `<div class="note">Esta ventana matricula en el año en curso (<strong>${S.k.anio}</strong>). Para ${anS} use <button class="linkbtn" type="button" onclick="closeModal();go('matriculas')">Matrículas</button>.</div>` : ''}
+  openModal(ant ? `Matricular a ${nom(e)} en ${S.k.anio}` : id ? `Ficha de ${nom(e)}` : sig ? `Matricular estudiante nuevo ${anS}` : `Matricular estudiante en ${S.k.anio}`, `${sig ? `<div class="note">Matrícula para el año <strong>${anS}</strong>. El estudiante entra a su curso cuando se haga el Cierre de año ${S.k.anio}; ahí también se suben la foto y se imprimen el contrato y el pagaré.</div>` : ant ? `<div class="note">Revise y corrija los datos. Al oprimir <strong>Matricular en ${S.k.anio}</strong> queda matriculado(a) en el curso elegido y salen el contrato, la carta de instrucciones y el pagaré para imprimir.</div>` : !id ? `<div class="note">Esta ventana matricula en el año en curso (<strong>${S.k.anio}</strong>). Para ${anS} use <button class="linkbtn" type="button" onclick="closeModal();go('matriculas')">Matrículas</button>.</div>` : ''}
     <div class="ficha-foto"${sig ? ' hidden' : ''}><div class="carnet-foto" id="fichaFoto"><span>${id ? 'Cargando…' : 'Sin foto'}</span></div>
       <div><strong>Foto del estudiante</strong><p class="muted" style="margin:4px 0 8px">Es la misma del carnet, la hoja de matrícula, las constancias y el boletín. Foto tipo documento, de frente y con fondo claro.</p>
       ${isDir() ? `<label class="btn ghost sm">Subir o cambiar foto<input type="file" accept="image/*" hidden onchange="elegirFotoFicha(this,'${id || ''}')"></label>` : ''}</div></div>
@@ -1156,7 +1157,7 @@ function formEst(id) {
       <label class="field full chk"><input id="fImg" type="checkbox" ${e.autoriza_imagen ? 'checked' : ''}> Autoriza el uso de la imagen del estudiante en fotos y videos institucionales.</label>
       ${fIn('fAutPor', 'Nombre de quien autoriza', e.autoriza_por || ac[0]?.nombres || '')}${fIn('fAutFec', 'Fecha de la autorización', e.autoriza_fecha || hoy(), 'type="date"')}
     </div>
-    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button>${sig ? `<button class="btn" type="button" onclick="guardarNuevoSig()">Matricular para ${anS}</button>` : puede('matricula') ? `<button class="btn" type="button" onclick="guardarEst('${id || ''}')">${id ? 'Guardar cambios' : 'Matricular'}</button>` : ''}</div>`);
+    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button>${sig ? `<button class="btn" type="button" onclick="guardarNuevoSig()">Matricular para ${anS}</button>` : ant ? `<button class="btn" type="button" onclick="guardarEst('${id}', true)">Matricular en ${S.k.anio}</button>` : puede('matricula') ? `<button class="btn" type="button" onclick="guardarEst('${id || ''}')">${id ? 'Guardar cambios' : 'Matricular'}</button>` : ''}</div>`);
 }
 function agregarAcud() { const b = $('#acudBox'); b.insertAdjacentHTML('beforeend', filaAcud({}, b.children.length)); }
 const vv = id => { const el = $('#' + id); return el ? (el.type === 'checkbox' ? el.checked : el.dataset.din !== undefined ? dinV(el) : el.value.trim()) : null; };
@@ -1214,8 +1215,11 @@ function leerFicha() {
     responsable_pago: f.querySelector('.aResp').checked }));
   return { d, acs };
 }
-async function guardarEst(id) {
+async function guardarEst(id, ant) {
   const { d, acs } = leerFicha();
+  if (ant) d.estado = 'Activo';
+  // la matrícula de un año no puede tener fecha del año anterior (generaría cobros de ese año)
+  if ((ant || !id) && d.fecha_matricula && d.fecha_matricula < `${S.k.anio}-01-01`) d.fecha_matricula = `${S.k.anio}-01-01`;
   const faltan = validarMatricula(d, acs);
   if (faltan.length) return avisoFaltan(faltan);
   d.doc = d.doc.replace(/[\s.]/g, '');
@@ -1240,13 +1244,13 @@ async function guardarEst(id) {
       else await q(db.from('acudientes').insert({ ...datos, estudiante_id: e.id, colegio_id: ctx.colegio_id }));
     }
     return e;
-  }, id ? 'Ficha actualizada' : 'Estudiante matriculado');
+  }, ant ? `Matriculado(a) en ${S.k.anio}` : id ? 'Ficha actualizada' : 'Estudiante matriculado');
   if (!r) return;
   if (id) Object.assign(est(id), r); else S.ests.push(r);
   if (!id && fotoNueva) { const fo = fotoNueva; fotoNueva = null; await guard(async () => { await q(db.from('fotos_est').upsert({ estudiante_id: r.id, foto: fo }, { onConflict: 'estudiante_id' })); fotoEst[r.id] = fo; return true; }); }
   S.acud = await all(() => db.from('acudientes').select('*').eq('colegio_id', ctx.colegio_id).order('orden'));
   closeModal(); render();
-  if (!id) setTimeout(() => ofrecerContrato(r.id), 300);
+  if (!id || ant) setTimeout(() => ofrecerContrato(r.id), 300);
   // v0.34: si un acudiente de la ficha ya tiene cuenta de familia en el colegio (otro hijo), se ofrece darle acceso a este estudiante también
   if (!id) {
     const mails = [...new Set(acs.map(a => a.email).filter(Boolean))];
@@ -1280,38 +1284,54 @@ async function guardarNuevoSig() {
 /* ---------- v0.39: Matrículas (un solo lugar para antiguos, nuevos, costos, contratos y cierre) ---------- */
 async function prepMatriculas() {
   const t = sel.amt; sel.amt = 'ml'; await prepAdmisiones(); sel.amt = t || 'sol';
-  const an = S.k.anio + 1;
+  const an = anMat();
   const cs = await all(() => db.from('conceptos').select('valor,valores_grado,activo').eq('colegio_id', ctx.colegio_id).eq('anio', an)).catch(() => []);
   S.costSig = cs.filter(c => c.activo !== false).some(c => +c.valor > 0 || Object.values(c.valores_grado || {}).some(v => +v > 0));
 }
+// año que se está matriculando: de octubre a diciembre, antes del cierre, es el año siguiente
+const anMat = () => (+hoy().slice(0, 4) === S.k.anio && +hoy().slice(5, 7) >= 10) ? S.k.anio + 1 : S.k.anio;
 function vMatriculas() {
-  const k = S.k, an = k.anio + 1, abierta = (k.matricula_anio || 0) === an;
-  const act = S.ests.filter(e => e.estado === 'Activo' && !(abierta && esGraduando(e)));
+  const k = S.k, an = anMat(), pre = an > k.anio, abierta = (k.matricula_anio || 0) === an;
+  const act = S.ests.filter(e => e.estado === 'Activo' && !(pre && abierta && esGraduando(e)));
+  const pend = S.ests.filter(e => e.estado === 'Pendiente').sort((a, b) => (grupo(a.grupo_id)?.grado ?? 0) - (grupo(b.grupo_id)?.grado ?? 0) || nom(a).localeCompare(nom(b), 'es'));
   const m = Object.fromEntries((ADM.ml || []).map(x => [x.estudiante_id, x]));
-  const conf = abierta ? act.filter(e => mlEstado(m[e.id]) === 'Confirmada').length : 0;
-  const nuevos = ADM.l.filter(a => a.anio === an && !['No admitida', 'Retirada'].includes(a.estado));
+  const conf = pre && abierta ? act.filter(e => mlEstado(m[e.id]) === 'Confirmada').length : 0;
+  const nuevos = pre ? ADM.l.filter(a => a.anio === an && !['No admitida', 'Retirada'].includes(a.estado)) : [];
   const porCurso = ADM.l.filter(a => a.estado === 'Admitida' && a.anio <= k.anio).length;
   const recib = ADM.l.filter(a => a.estado === 'Recibida').length;
   const tile = (ico, t, sub, fn, extra = '') => `<button class="mat-tile ${extra}" type="button" onclick="${fn}"><span class="mat-ico" aria-hidden="true">${ico}</span><span><strong>${t}</strong><small>${sub}</small></span></button>`;
+  const pasos = pre ? [[S.costSig, `Ponga los costos de ${an} (matrícula y pensión).`], [conf, 'Renueve a los antiguos: búsquelo, oprima <strong>Confirmar</strong> e imprima el contrato y el pagaré.'],
+      [nuevos.length, 'Matricule a los nuevos con su ficha.'], [0, `Al terminar el año, haga el Cierre de año ${k.anio}: los antiguos quedan por matricular y los nuevos entran a su curso.`]]
+    : [[S.costSig, `Revise los costos de ${an} (matrícula y pensión).`], [!pend.length, `Antiguos: a cada uno, <strong>Matricular</strong> (abre su ficha, guarda e imprime contrato y pagaré) o <strong>Retirar</strong>.`],
+      [0, 'Nuevos: <strong>Matricular nuevos</strong> abre la ficha en blanco; al guardar salen el contrato y el pagaré.']];
   return head(`Matrículas ${an}`, `Todo lo de la matrícula en un solo lugar. El año en curso es ${k.anio}.`) +
-    `<div class="panel"><h2>Paso a paso</h2><ol class="mat-pasos">
-      <li class="${S.costSig ? 'hecho' : ''}">Ponga los costos de ${an} (matrícula y pensión).</li>
-      <li class="${conf ? 'hecho' : ''}">Renueve a los antiguos: búsquelo, oprima <strong>Confirmar</strong> e imprima el contrato y el pagaré.</li>
-      <li class="${nuevos.length ? 'hecho' : ''}">Matricule a los nuevos con su ficha.</li>
-      <li>Al terminar el año, haga el Cierre de año ${k.anio}: los antiguos pasan al grado siguiente y los nuevos entran a su curso.</li></ol></div>
+    `<div class="panel"><h2>Paso a paso</h2><ol class="mat-pasos">${pasos.map(([h, t]) => `<li class="${h ? 'hecho' : ''}">${t}</li>`).join('')}</ol></div>
     <div class="mat-grid">
-      ${tile('🔁', 'Matricular antiguos', abierta ? `${conf} de ${act.length} renovados para ${an}` : `Renovar a los ${act.length} estudiantes de ${k.anio}`, 'matAntiguos()', 'principal')}
-      ${tile('➕', 'Matricular nuevos', `${pl(nuevos.length, 'estudiante nuevo registrado', 'estudiantes nuevos registrados')} para ${an}`, 'matNuevo()', 'principal')}
+      ${tile('🔁', 'Matricular antiguos', pre ? (abierta ? `${conf} de ${act.length} renovados para ${an}` : `Renovar a los ${act.length} estudiantes de ${k.anio}`) : `${pend.length} por matricular · ${act.length} ya matriculados`, 'matAntiguos()', 'principal')}
+      ${tile('➕', 'Matricular nuevos', pre ? `${pl(nuevos.length, 'estudiante nuevo registrado', 'estudiantes nuevos registrados')} para ${an}` : 'Ficha nueva; salen de una vez el contrato y el pagaré', 'matNuevo()', 'principal')}
       ${tile('💲', `Costos ${an}`, S.costSig ? 'Valores puestos ✓ (revíselos)' : 'Faltan los valores: póngalos antes de imprimir contratos', `sel.canio=${an};irPtab('costos')`, S.costSig ? '' : 'alerta')}
-      ${tile('📄', 'Contratos y pagarés', 'Salen al renovar o matricular. Para reimprimir: Estudiantes › Acciones', "go('estudiantes')")}
+      ${tile('📄', 'Contratos y pagarés', 'Salen al matricular. Para reimprimir: Estudiantes › Acciones', "go('estudiantes')")}
+      ${tile('🗂️', 'Retirados y egresados', 'Siguen en la base: estado de cuenta, deudas y documentos', "sel.fe='Retirado';go('estudiantes')")}
       ${tile('🌐', 'Solicitudes por internet', recib ? `${pl(recib, 'solicitud nueva', 'solicitudes nuevas')} de familias` : 'Enlace para que las familias pidan cupo', "sel.amt='sol';go('admisiones')")}
-      ${tile('📱', 'Matrícula en línea', k.matricula_linea && abierta ? 'Abierta: las familias renuevan desde el celular' : 'Cerrada (opcional: que las familias renueven desde el celular)', "sel.amt='ml';go('admisiones')")}
+      ${pre ? tile('📱', 'Matrícula en línea', k.matricula_linea && abierta ? 'Abierta: las familias renuevan desde el celular' : 'Cerrada (opcional: que las familias renueven desde el celular)', "sel.amt='ml';go('admisiones')") : ''}
       ${porCurso ? tile('🏫', 'Pasar los nuevos a su curso', `${pl(porCurso, 'estudiante nuevo espera', 'estudiantes nuevos esperan')} su curso`, "sel.amt='sol';sel.amf='Admitida';go('admisiones')", 'alerta') : ''}
-      ${tile('🎓', `Cierre de año ${k.anio}`, 'Al final de todo: promueve a los antiguos y abre el año nuevo', "irPtab('cierre')")}
+      ${pre ? tile('🎓', `Cierre de año ${k.anio}`, 'Promueve a los antiguos y abre el año nuevo', "irPtab('cierre')") : ''}
     </div>
-    <p class="muted" style="margin-top:14px">¿Un estudiante que entra ya, en ${k.anio}? <button class="linkbtn" type="button" onclick="formEst('')">Matricular en el año en curso (${k.anio})</button></p>`;
+    ${pend.length ? `<div class="panel" id="matAnt" style="margin-top:16px"><h2>Antiguos por matricular <span class="badge">${pend.length}</span></h2>
+      <p class="muted">Pasaron de ${k.anio - 1} y aún no se han matriculado en ${k.anio}: no salen en las listas de clase ni generan cobros de ${k.anio}. Su estado de cuenta, deudas y documentos siguen disponibles.</p>
+      <input type="search" placeholder="Buscar por nombre o documento" oninput="filtrarFilas(this.value)" style="width:100%;margin-bottom:8px">
+      <div class="tbl fija-der"><table><thead><tr><th>Estudiante</th><th>Curso ${k.anio}</th><th>Situación</th><th></th></tr></thead><tbody>
+      ${pend.map(e => `<tr class="fila-busca" data-n="${esc(sinTilde(nom(e) + ' ' + (e.doc || '')).toLowerCase())}"><td><strong>${esc(nom(e))}</strong><br><span class="muted">${esc(e.tipo_doc)} ${esc(e.doc)}</span></td>
+        <td>${esc(grupo(e.grupo_id)?.nombre || '')}</td><td>${esc(e.situacion || '')}</td>
+        <td style="white-space:nowrap"><button class="btn sm" type="button" onclick="matricularAnt('${e.id}')">Matricular</button> <button class="btn ghost sm" type="button" onclick="formRetiro('${e.id}')">Retirar</button></td></tr>`).join('')}
+      </tbody></table></div></div>` : ''}
+    ${pre ? `<p class="muted" style="margin-top:14px">¿Un estudiante que entra ya, en ${k.anio}? <button class="linkbtn" type="button" onclick="formEst('')">Matricular en el año en curso (${k.anio})</button></p>` : ''}`;
 }
 async function matAntiguos() {
+  if (anMat() === S.k.anio) {
+    const el = $('#matAnt'); if (el) return el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return toast(`No hay antiguos por matricular. Los matriculados están en Estudiantes y matrícula`);
+  }
   const an = S.k.anio + 1;
   if ((S.k.matricula_anio || 0) !== an) {
     if (!esRector()) return toast(`Pida al rector o a la rectora que entre a Matrículas › Matricular antiguos para empezar la renovación ${an}`);
@@ -1320,9 +1340,11 @@ async function matAntiguos() {
   }
   sel.amt = 'ml'; sel.mlf = 'todos'; await go('admisiones');
 }
+function matricularAnt(id) { if (!est(id)) return; S.matAnt = id; formEst(id); }
 function matNuevo() {
   if (!S.grupos.length) return toast('Primero cree los cursos en Parametrización › Cursos');
-  S.matSig = true; formEst('');
+  if (anMat() > S.k.anio) S.matSig = true;
+  formEst('');
 }
 function formRetiro(id) {
   const e = est(id);
@@ -1346,7 +1368,7 @@ async function guardarRetiro(id) {
   const obs = vv('rObs');
   const d = { estado: 'Retirado', fecha_retiro: vv('rFec') || hoy(), motivo_retiro: vv('rMot') + (obs ? `. ${obs}` : '') };
   const r = await guard(() => uno(db.from('estudiantes').update(d).eq('id', id).select().single()), 'Retiro registrado');
-  if (r) { Object.assign(est(id), r); closeModal(); drawEst(); }
+  if (r) { Object.assign(est(id), r); closeModal(); if (view === 'estudiantes') drawEst(); else render(); }
 }
 async function reactivar(id) {
   if (!await confirmar('¿Reactivar la matrícula de este estudiante? Se volverán a generar sus cobros.')) return;
@@ -3597,7 +3619,7 @@ function vContactos() {
           <td>${rc.length ? rc.map(c => `${esc(c.nombre)}${c.parentesco ? ` <span class="muted">(${esc(c.parentesco)})</span>` : ''}<br><span class="muted">Doc. ${esc(c.doc || '—')}</span>`).join('<hr>') : '<span class="muted">Sin registrar</span>'}${nr.length ? `<details class="hist"><summary>${nr.length} retirado(s)</summary>${nr.map(c => `<div class="dim">${esc(c.nombre)} · ${fmtF(c.creado_en)} al ${fmtF(c.retirado_en)}</div>`).join('')}</details>` : ''}</td>
           <td style="white-space:nowrap"><button class="btn ghost sm" type="button" onclick="verCarnet('${e.id}')">Carnet</button>${pc ? `<br><button class="linkbtn" type="button" onclick="formContacto('emergencia','${e.id}')">+ Emergencia</button><br><button class="linkbtn" type="button" onclick="formContacto('recoger','${e.id}')">+ Quién recoge</button>` : ''}</td></tr>`; }).join('')}</tbody></table></div></div>`;
 }
-function filtrarFilas(t) { const x = t.toLowerCase().trim(); document.querySelectorAll('.fila-busca').forEach(r => r.hidden = !!x && !r.dataset.n.includes(x)); }
+function filtrarFilas(t) { const x = sinTilde(t); document.querySelectorAll('.fila-busca').forEach(r => r.hidden = !!x && !x.split(/\s+/).every(w => sinTilde(r.dataset.n).includes(w))); }
 async function verCarnet(eid) {
   await guard(() => cargarFotoEst([eid]));
   const puede = isDir() || ctx.rol === 'secretaria';
