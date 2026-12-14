@@ -354,6 +354,7 @@ function perdidas(eid) { const g = grupo(est(eid).grupo_id); if (!g || g.nivel =
 const COLS_K = 'id,nombre,nit,dane,resolucion,ciudad,direccion,telefono,rector_nombre,secretaria_nombre,anio,periodo_actual,max_perdidas,periodos,escala,activo,creado_en,web,lema,logo,dia_limite_pago,politica_datos,asistencia_por_clase,demo,restringir_morosos,pago_efectivo,pago_efectivo_texto,pago_llave,pago_llave_valor,pago_llave_titular,pago_bold,pago_bold_url,red_facebook,red_instagram,red_youtube,red_tiktok,tienda_activa,tienda_texto,atencion,campus_activo,campus_grados,gemas_activas,pago_bold_auto,cierre_inactividad,horario_cfg,doc_precios,contrato_cfg,periodos_ciclos,periodo_actual_ciclos,admisiones_abiertas,admision_anio,admision_grados,admision_texto,matricula_linea,matricula_anio,matricula_hasta,grados_cfg,restringir_estudiante,titulo_rector';
 async function leerColegio(id) {
   const [k, pr] = await Promise.all([q(db.from('colegios').select(COLS_K).eq('id', id).single()), opc(q(db.rpc('colegio_privado', { p_colegio: id })), 'la configuración reservada del colegio', {})]);
+  if (!k?.id) return null;   // v0.43.3: sin la fila del colegio no se arma un colegio a medias
   return { ...k, ...(pr || {}) };
 }
 async function cargarColegio(intento = 0) {
@@ -367,7 +368,10 @@ async function cargarColegio(intento = 0) {
   ]);
   // Tras un rato sin uso, Neon puede tardar en responder la primera consulta: se reintenta.
   // Recién creado un perfil o renovada la demostración, la base puede tardar un momento en mostrar los cursos: se reintenta
-  if (!k && intento < 4) { await new Promise(r => setTimeout(r, 1200)); return cargarColegio(intento + 1); }
+  // v0.43.3: justo después de iniciar sesión, a veces el colegio llegaba sin el año en curso («Matrículas undefined»): se reintenta
+  if ((!k || k.anio == null) && intento < 4) { await new Promise(r => setTimeout(r, 1200)); return cargarColegio(intento + 1); }
+  if (k && k.anio == null) { let ya = false; try { ya = sessionStorage.getItem('genesis:recarga') === '1'; sessionStorage.setItem('genesis:recarga', '1'); } catch {} if (!ya) { location.reload(); return new Promise(() => {}); } }
+  try { sessionStorage.removeItem('genesis:recarga'); } catch {}
   if (k && !grupos.length && intento < 3) {
     const r = await q(db.rpc('estado_colegio', { p_colegio: c })).catch(() => null);
     if (k.demo || +r?.activos > 0) { await new Promise(r2 => setTimeout(r2, 1500)); return cargarColegio(intento + 1); }
