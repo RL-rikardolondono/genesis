@@ -5065,7 +5065,7 @@ function verCampus() {
   if (isFam()) { const e = est(propio()); return campusGrado(e && grupo(e.grupo_id)); }
   return false;
 }
-const TIPO_IT = { recurso: ['📄', 'Recurso o lectura'], video: ['🎬', 'Video'], clase: ['🎥', 'Clase en vivo'], tarea: ['📝', 'Tarea'], cuestionario: ['❓', 'Cuestionario'] };
+const TIPO_IT = { recurso: ['📄', 'Recurso o lectura'], video: ['🎬', 'Video'], clase: ['🎥', 'Clase en vivo'], tarea: ['📝', 'Tarea'], cuestionario: ['❓', 'Cuestionario'], juego: ['🎮', 'Juego'] };
 const RANGOS = [[0, 'Semilla', '🌱'], [50, 'Cuarzo', '💠'], [150, 'Amatista', '🟣'], [350, 'Esmeralda', '💚'], [700, 'Rubí', '❤️'], [1200, 'Zafiro', '🔷'], [2000, 'Diamante', '💎'], [3500, 'Leyenda', '👑']];
 function rango(t) {
   let i = 0; RANGOS.forEach((r, k) => { if (t >= r[0]) i = k; });
@@ -5164,7 +5164,7 @@ function estadoItemFam(i) {
 function itemFamHTML(i, conAsig) {
   const [ico, tl] = TIPO_IT[i.tipo], u = CAM.uns.find(x => x.id === i.unidad_id), a = S.asigs.find(x => x.id === u?.asignatura_id);
   const meta = [conAsig && a ? esc(a.nombre) : '', tl, i.fecha ? (i.tipo === 'clase' ? 'Clase: ' : 'Hasta: ') + fechaHoraTxt(i.fecha) : ''].filter(Boolean).join(' · ');
-  const btn = isAcud() && ['tarea', 'cuestionario'].includes(i.tipo) ? 'Ver estado' : i.tipo === 'tarea' ? 'Ver tarea' : i.tipo === 'cuestionario' ? (CAM.ent[i.id] ? 'Ver resultado' : 'Responder') : i.tipo === 'clase' ? 'Entrar a la clase' : 'Abrir';
+  const btn = isAcud() && ['tarea', 'cuestionario'].includes(i.tipo) ? 'Ver estado' : i.tipo === 'tarea' ? 'Ver tarea' : i.tipo === 'cuestionario' ? (CAM.ent[i.id] ? 'Ver resultado' : 'Responder') : i.tipo === 'clase' ? 'Entrar a la clase' : i.tipo === 'juego' ? 'Jugar' : 'Abrir';
   return `<li class="cam-it"><span class="cam-ico" aria-hidden="true">${ico}</span><div class="cam-tx"><strong>${esc(i.titulo)}</strong><br><span class="muted">${meta}</span></div>
     <div class="cam-ac">${estadoItemFam(i)}<button class="btn sm" type="button" onclick="abrirItem('${i.id}')">${btn}</button></div></li>`;
 }
@@ -5203,6 +5203,7 @@ async function abrirItem(id) {
   if (isAcud() && ['tarea', 'cuestionario'].includes(i.tipo)) return estadoItemAcud(i);
   if (i.tipo === 'tarea') return formTareaFam(i);
   if (i.tipo === 'cuestionario') return abrirCuestionario(i);
+  if (i.tipo === 'juego') { jugar(i); if (isAcud()) return; const nj = await guard(() => q(db.rpc('campus_abrir', { p_item: id, p_est: propio() }))); if (nj !== undefined) { CAM.vis.add(id); gemasToast(nj, 'por jugar'); } return; }
   const w = i.url ? window.open(i.url, '_blank', 'noopener') : null;
   if (!i.url || !w) openModal(i.titulo, `${i.fecha ? `<p><strong>${i.tipo === 'clase' ? 'Fecha de la clase' : 'Fecha'}:</strong> ${fechaHoraTxt(i.fecha)}</p>` : ''}${i.texto ? `<p style="white-space:pre-wrap">${esc(i.texto)}</p>` : ''}
     ${i.url ? `<p><a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener">Abrir enlace</a></p>` : ''}<div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Cerrar</button></div>`);
@@ -5379,7 +5380,7 @@ function unidadStaffHTML(u, edita, nEst) {
         <br><span class="muted">${tl}${i.fecha ? ' · ' + (i.tipo === 'clase' ? 'Clase: ' : 'Hasta: ') + fechaHoraTxt(i.fecha) : ''} · ${cuenta}</span>${i.tipo === 'cuestionario' && !i.n_preg ? '<br><span class="err" style="font-weight:400">Sin preguntas: los estudiantes aún no pueden responder.</span>' : ''}</div>
         <div class="cam-ac">${i.tipo === 'cuestionario' && edita ? `<button class="btn sm" type="button" onclick="editorPreguntas('${i.id}')">Preguntas</button>` : ''}
           ${['tarea', 'cuestionario'].includes(i.tipo) ? `<button class="btn ${i.tipo === 'tarea' ? 'sm' : 'ghost sm'}" type="button" onclick="verEntregas('${i.id}')">${i.tipo === 'tarea' ? 'Entregas' : 'Resultados'}</button>` : ''}
-          ${i.url && !['tarea', 'cuestionario'].includes(i.tipo) ? `<a class="btn ghost sm" href="${esc(i.url)}" target="_blank" rel="noopener">Abrir</a>` : ''}
+          ${i.url && !['tarea', 'cuestionario', 'juego'].includes(i.tipo) ? `<a class="btn ghost sm" href="${esc(i.url)}" target="_blank" rel="noopener">Abrir</a>` : ''}${i.tipo === 'juego' ? `<button class="btn ghost sm" type="button" onclick="jugarId('${i.id}')">▶ Jugar</button>` : ''}
           ${edita ? `<button class="btn ghost sm" type="button" onclick="formItem('${u.id}','${i.tipo}','${i.id}')">Editar</button>` : ''}</div></li>`; }).join('')}</ul>`
       : '<p class="muted">Sin contenidos todavía.</p>'}</section>`;
 }
@@ -5410,13 +5411,248 @@ async function borrarUnidad(id) {
   if (!(await confirmar(n ? `La unidad tiene ${n} contenidos. Se borrarán con sus entregas y las calificaciones que pasaron a Calificaciones. ¿Borrar la unidad?` : '¿Borrar la unidad?', 'Sí, borrar'))) return;
   if (await guard(() => q(db.from('campus_unidades').delete().eq('id', id)), 'Unidad borrada') !== undefined) { closeModal(); await guard(cargarCampusStaff); render(); }
 }
+/* =====================================================================
+   v0.44.0 · Juegos en el campus: memoria, sopa de letras, laberinto,
+   adivina la palabra, ordena las letras y actividades de Wordwall.
+   La dificultad sale sola de la edad del curso (el docente puede cambiarla).
+   ===================================================================== */
+const JUEGOS = {
+  memoria: ['🃏', 'Memoria (parejas)', 'Una pareja por línea, separada con =. Ejemplos: perro = dog · 2 + 2 = 4 · 🐶 = perro. Si escribe una sola palabra, la pareja es la misma palabra.'],
+  sopa: ['🔤', 'Sopa de letras', 'Una palabra por línea. Ejemplo: GATO. Las tildes y los espacios se quitan solos.'],
+  adivina: ['🔡', 'Adivina la palabra', 'Una palabra por línea y, si quiere, su pista después de =. Ejemplo: ELEFANTE = Animal con trompa.'],
+  ordenar: ['🔀', 'Ordena las letras', 'Una palabra por línea y, si quiere, su pista después de =. Ejemplo: MARIPOSA = Insecto con alas de colores.'],
+  laberinto: ['🌀', 'Laberinto', 'No necesita palabras. Si quiere, escriba en la descripción el mensaje que verá al llegar a la meta.'],
+  wordwall: ['🧩', 'Actividad de Wordwall', 'En Wordwall abra su actividad › Compartir › «Insertar» y pegue aquí ese código (o el enlace de la actividad).'],
+};
+const NIVELES_J = [['', 'Según la edad del curso (recomendado)'], ['1', 'Muy fácil (preescolar)'], ['2', 'Fácil (1.º y 2.º)'], ['3', 'Medio (3.º a 5.º)'], ['4', 'Difícil (6.º en adelante)']];
+const NIVEL_TXT = ['', 'muy fácil', 'fácil', 'medio', 'difícil'];
+const nivelGrado = gr => { const x = +(gr ?? 3); return x <= 0 ? 1 : x <= 2 ? 2 : x <= 5 ? 3 : 4; };
+const barajarJ = a => { const b = [...a]; for (let k = b.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [b[k], b[j]] = [b[j], b[k]]; } return b; };
+const lineasJ = t => String(t || '').split(/\n/).map(x => x.trim()).filter(Boolean).slice(0, 40).map(x => { const p = x.split('='); return [p[0].trim(), p.slice(1).join('=').trim()]; }).filter(x => x[0]);
+const letrasJ = w => String(w || '').toUpperCase().normalize('NFD').replace(/Ñ/g, 'Ñ').replace(/[̀-ͯ]/g, '').replace(/[^A-ZÑ]/g, '');
+const wwSrc = s => { const m = String(s || '').match(/https:\/\/(?:www\.)?wordwall\.net\/[^\s"'<>]*embed\/[^\s"'<>]+/i); return m ? m[0].replace(/&amp;/g, '&') : null; };
+const wwLink = s => { const m = String(s || '').match(/https:\/\/(?:www\.)?wordwall\.net\/[^\s"'<>]+/i); return m ? m[0].replace(/&amp;/g, '&') : null; };
+function nivelDeItem(i) {
+  const u = CAM.uns.find(x => x.id === i.unidad_id), g = grupo(u?.grupo_id) || grupo(est(propio())?.grupo_id);
+  return +(i.juego?.nivel) || nivelGrado(g?.grado);
+}
+
+// Formulario del docente
+function formJuego(uid, id) {
+  const i = id ? CAM.its.find(x => x.id === id) : { titulo: '', texto: '', url: '', visible: true, juego: { clase: 'memoria', items: [], nivel: '' } };
+  const j = i.juego || { clase: i.url ? 'wordwall' : 'memoria', items: [] }, u = CAM.uns.find(x => x.id === uid), g = grupo(u?.grupo_id);
+  const txt = j.clase === 'wordwall' ? (i.url || '') : (j.items || []).map(([a, b]) => b ? `${a} = ${b}` : a).join('\n');
+  openModal(`🎮 ${id ? 'Editar' : 'Nuevo'} juego`, `<div class="formgrid">
+      <label class="field full"><span>Tipo de juego</span><select id="jCla" onchange="ayudaJuego()">${Object.entries(JUEGOS).map(([k, [ic, l]]) => opt(k, `${ic} ${l}`, j.clase)).join('')}</select></label>
+      ${fIn('iTit', 'Título', i.titulo, 'maxlength="120" placeholder="Ejemplo: Animales de la granja"')}
+      <label class="field"><span>Dificultad</span><select id="jNiv">${NIVELES_J.map(([v, l]) => opt(v, l, String(j.nivel || ''))).join('')}</select></label></div>
+    <p class="muted" id="jNivTxt">Este curso (${esc(g?.nombre || '')}) juega en nivel <strong>${NIVEL_TXT[nivelGrado(g?.grado)]}</strong> si deja «Según la edad del curso».</p>
+    <label class="field full"><span id="jLbl">Palabras</span><textarea id="jTxt" rows="7" maxlength="3500">${esc(txt)}</textarea></label>
+    <p class="muted" id="jAyu"></p>
+    ${fTa('iTxt', 'Instrucciones para el estudiante (opcional)', i.texto, '')}
+    <label class="chk"><input type="checkbox" id="iVis" ${i.visible ? 'checked' : ''}> Visible para los estudiantes</label>
+    <div class="modal-foot">${id ? `<button class="btn ghost" type="button" onclick="borrarItem('${id}')">Borrar</button>` : ''}<button class="btn ghost" type="button" onclick="probarJuego('${uid}')">▶ Probar</button><button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button><button class="btn" type="button" id="iBtn" onclick="guardarJuego('${uid}','${id || ''}')">Guardar</button></div>`);
+  ayudaJuego();
+}
+function ayudaJuego() {
+  const c = $('#jCla')?.value; if (!c) return;
+  $('#jAyu').textContent = JUEGOS[c][2];
+  $('#jLbl').textContent = c === 'wordwall' ? 'Código para insertar o enlace de Wordwall' : c === 'memoria' ? 'Parejas (una por línea)' : c === 'laberinto' ? 'No hace falta escribir nada aquí' : 'Palabras (una por línea)';
+  $('#jTxt').disabled = c === 'laberinto';
+  $('#jNiv').closest('.field').style.display = c === 'wordwall' ? 'none' : '';
+}
+function leerJuego() {
+  const clase = $('#jCla').value, raw = vv('jTxt'), d = { titulo: vv('iTit'), texto: vv('iTxt') || null, visible: $('#iVis').checked, url: null, juego: { clase, nivel: $('#jNiv').value || '', items: [] } };
+  if (d.titulo.length < 3) return [null, 'Escriba el título del juego'];
+  if (clase === 'wordwall') {
+    const s = wwSrc(raw) || wwLink(raw);
+    if (!s) return [null, 'Pegue el código «Insertar» o el enlace de la actividad de Wordwall (empieza por https://wordwall.net)'];
+    if (s.length > 500) return [null, 'Ese enlace es demasiado largo. Copie el código «Insertar» de Wordwall'];
+    d.url = s; d.juego.items = []; return [d];
+  }
+  if (clase !== 'laberinto') {
+    let it = lineasJ(raw).map(([a, b]) => [a.slice(0, 40), b.slice(0, 80)]);
+    if (clase === 'sopa' || clase === 'adivina' || clase === 'ordenar') it = it.filter(([a]) => letrasJ(a).length >= 2);
+    const min = clase === 'memoria' ? 2 : 1;
+    if (it.length < min) return [null, clase === 'memoria' ? 'Escriba al menos 2 parejas, una por línea' : 'Escriba al menos una palabra (de 2 letras o más)'];
+    d.juego.items = it;
+  }
+  return [d];
+}
+async function guardarJuego(uid, id) {
+  const [d, err] = leerJuego(); if (!d) return toast(err);
+  const r = await busy('#iBtn', () => guard(() => id ? uno(db.from('campus_items').update(d).eq('id', id).select().single())
+    : q(db.from('campus_items').insert({ ...d, unidad_id: uid, tipo: 'juego', colegio_id: ctx.colegio_id, orden: CAM.its.filter(x => x.unidad_id === uid).length + 1 }).select().single()), 'Juego guardado'));
+  if (!r) return; closeModal(); await guard(cargarCampusStaff); S.loadedG.delete(sel.cg); render();
+}
+function probarJuego(uid) {
+  const [d, err] = leerJuego(); if (!d) return toast(err);
+  const vista = $('#mb').innerHTML, t = $('#mt').textContent, vals = [...$('#mb').querySelectorAll('input,select,textarea')].map(x => [x.id, x.type === 'checkbox' ? x.checked : x.value]);
+  window._volverJuego = () => { $('#mt').textContent = t; $('#mb').innerHTML = vista; vals.forEach(([k, v]) => { const x = $('#' + k); if (x) x.type === 'checkbox' ? (x.checked = v) : (x.value = v); }); ayudaJuego(); };
+  jugar({ ...d, unidad_id: uid, tipo: 'juego' }, true);
+}
+
+// Abrir el juego (estudiante, acudiente o docente)
+function jugar(i, prueba) {
+  const j = i.juego || {}, clase = j.clase || (i.url ? 'wordwall' : 'memoria');
+  const pie = prueba ? '<button class="btn" type="button" onclick="_volverJuego()">← Volver al formulario</button>' : '<button class="btn ghost" type="button" onclick="closeModal()">Cerrar</button>';
+  if (clase === 'wordwall') {
+    const src = wwSrc(i.url);
+    if (!src) { window.open(i.url, '_blank', 'noopener'); return openModal(i.titulo, `<p>La actividad se abrió en otra pestaña.</p><p><a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener">Abrir la actividad</a></p><div class="modal-foot">${pie}</div>`); }
+    return openModal(i.titulo, `${i.texto ? `<p class="muted" style="white-space:pre-wrap">${esc(i.texto)}</p>` : ''}<div class="jg-ww"><iframe src="${esc(src)}" title="${esc(i.titulo)}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><div class="modal-foot">${pie}</div>`);
+  }
+  const nv = nivelDeItem(i);
+  openModal(`${JUEGOS[clase][0]} ${i.titulo}`, `${i.texto && clase !== 'laberinto' ? `<p class="muted" style="white-space:pre-wrap">${esc(i.texto)}</p>` : ''}<div class="juego" id="jg"></div><div class="modal-foot">${pie}</div>`);
+  const el = $('#jg'), ini = () => ({ memoria: jMemoria, sopa: jSopa, adivina: jAdivina, ordenar: jOrdenar, laberinto: jLaberinto }[clase] || jMemoria)(el, j, nv, i, ini);
+  ini();
+}
+function finJuego(el, msg, otraVez) {
+  const d = document.createElement('div'); d.className = 'jg-fin';
+  d.innerHTML = `<div class="jg-conf" aria-hidden="true">🎉⭐🎉</div><p><strong>${esc(msg)}</strong></p><button class="btn" type="button">Jugar otra vez</button>`;
+  d.querySelector('button').onclick = otraVez; el.appendChild(d);
+}
+
+// 1) Memoria
+function jMemoria(el, j, nv, i, otra) {
+  const pares = barajarJ((j.items || []).map(([a, b]) => [a, b || a])).slice(0, [0, 4, 6, 8, 10][nv]);
+  const cartas = barajarJ(pares.flatMap((p, k) => [{ k, t: p[0] }, { k, t: p[1] }]));
+  let ab = [], hechas = 0, intentos = 0, bloq = false;
+  el.innerHTML = `<p class="jg-info">Encuentre las parejas · Intentos: <b>0</b></p><div class="jg-mem" style="--c:${cartas.length <= 8 ? 4 : cartas.length <= 12 ? 4 : 5}"></div>`;
+  const tab = el.querySelector('.jg-mem'), cont = el.querySelector('.jg-info b');
+  cartas.forEach((c, n) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'jg-carta'; b.innerHTML = `<span>${esc(c.t)}</span>`; b.setAttribute('aria-label', 'Carta ' + (n + 1));
+    b.onclick = () => {
+      if (bloq || b.classList.contains('vista') || b.classList.contains('ok')) return;
+      b.classList.add('vista'); ab.push([b, c]);
+      if (ab.length < 2) return;
+      intentos++; cont.textContent = intentos; const [[b1, c1], [b2, c2]] = ab; ab = [];
+      if (c1.k === c2.k) { b1.classList.add('ok'); b2.classList.add('ok'); if (++hechas === pares.length) finJuego(el, `¡Muy bien! Encontró todas las parejas en ${intentos} intentos.`, otra); }
+      else { bloq = true; setTimeout(() => { b1.classList.remove('vista'); b2.classList.remove('vista'); bloq = false; }, 900); }
+    };
+    tab.appendChild(b);
+  });
+}
+
+// 2) Sopa de letras
+function jSopa(el, j, nv, i, otra) {
+  const n = [0, 7, 9, 11, 13][nv], DIRS = [[[0, 1]], [[0, 1], [1, 0]], [[0, 1], [1, 0], [1, 1]], [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0]]][nv - 1];
+  const pal = barajarJ([...new Set((j.items || []).map(([a]) => letrasJ(a)).filter(w => w.length >= 2 && w.length <= n))]).slice(0, [0, 4, 6, 8, 10][nv]);
+  const G = Array.from({ length: n }, () => Array(n).fill('')), puestas = [];
+  for (const w of pal) {
+    for (let t = 0; t < 300; t++) {
+      const [dr, dc] = DIRS[Math.floor(Math.random() * DIRS.length)], r0 = Math.floor(Math.random() * n), c0 = Math.floor(Math.random() * n);
+      const re = r0 + dr * (w.length - 1), ce = c0 + dc * (w.length - 1);
+      if (re < 0 || re >= n || ce < 0 || ce >= n) continue;
+      let ok = true; for (let k = 0; k < w.length; k++) { const v = G[r0 + dr * k][c0 + dc * k]; if (v && v !== w[k]) { ok = false; break; } }
+      if (!ok) continue;
+      for (let k = 0; k < w.length; k++) G[r0 + dr * k][c0 + dc * k] = w[k];
+      puestas.push(w); break;
+    }
+  }
+  const ABC = 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ';
+  G.forEach(f => f.forEach((v, c) => { if (!v) f[c] = ABC[Math.floor(Math.random() * ABC.length)]; }));
+  const hall = new Set(); let ini = null;
+  el.innerHTML = `<p class="jg-info">Toque la primera letra y luego la última de cada palabra.</p><div class="jg-sopa-w"><div class="jg-sopa" style="--n:${n}"></div><ul class="jg-pal">${puestas.map(w => `<li data-w="${w}">${w}</li>`).join('')}</ul></div>`;
+  const tab = el.querySelector('.jg-sopa'), cel = [];
+  G.forEach((f, r) => f.forEach((v, c) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'jg-l'; b.textContent = v; cel.push(b);
+    b.onclick = () => {
+      if (!ini) { ini = [r, c]; b.classList.add('sel'); return; }
+      const [r0, c0] = ini; cel[r0 * n + c0].classList.remove('sel'); ini = null;
+      const dr = Math.sign(r - r0), dc = Math.sign(c - c0), len = Math.max(Math.abs(r - r0), Math.abs(c - c0)) + 1;
+      if (!(r0 === r || c0 === c || Math.abs(r - r0) === Math.abs(c - c0)) || len < 2) return;
+      let s = '', idx = []; for (let k = 0; k < len; k++) { s += G[r0 + dr * k][c0 + dc * k]; idx.push((r0 + dr * k) * n + c0 + dc * k); }
+      const w = puestas.find(p => !hall.has(p) && (p === s || p === [...s].reverse().join('')));
+      if (!w) { idx.forEach(x => cel[x].classList.add('mal')); setTimeout(() => idx.forEach(x => cel[x].classList.remove('mal')), 500); return; }
+      hall.add(w); idx.forEach(x => cel[x].classList.add('ok')); el.querySelector(`[data-w="${w}"]`).classList.add('ok');
+      if (hall.size === puestas.length) finJuego(el, '¡Excelente! Encontró todas las palabras.', otra);
+    };
+    tab.appendChild(b);
+  }));
+}
+
+// 3) Adivina la palabra (sin dibujos de ahorcado: solo vidas con corazones)
+function jAdivina(el, j, nv, i, otra) {
+  const lista = barajarJ((j.items || []).map(([a, b]) => [letrasJ(a), b]).filter(([w]) => w.length >= 2)).slice(0, 5);
+  let p = 0, aciertos = 0;
+  const ronda = () => {
+    if (p >= lista.length) return finJuego(el, `¡Terminó! Adivinó ${aciertos} de ${lista.length} palabras.`, otra);
+    const [w, pista] = lista[p], vis = new Set(), usadas = new Set(); let vidas = [0, 8, 7, 6, 6][nv];
+    if (nv <= 2) { vis.add(w[0]); vis.add(w[w.length - 1]); }
+    const pinta = () => {
+      const listo = [...w].every(x => vis.has(x));
+      el.innerHTML = `<p class="jg-info">Palabra ${p + 1} de ${lista.length} · ${'❤️'.repeat(Math.max(vidas, 0))}</p>${pista ? `<p class="jg-pista">Pista: ${esc(pista)}</p>` : ''}
+        <div class="jg-hueco">${[...w].map(x => `<span>${vis.has(x) ? x : ''}</span>`).join('')}</div>
+        <div class="jg-tecl">${[...'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ'].map(x => `<button type="button" data-l="${x}" ${usadas.has(x) || listo || vidas <= 0 ? 'disabled' : ''} class="${usadas.has(x) ? (w.includes(x) ? 'ok' : 'mal') : ''}">${x}</button>`).join('')}</div>
+        ${listo || vidas <= 0 ? `<p class="jg-res"><strong>${listo ? '¡Correcto!' : 'La palabra era: ' + w}</strong> <button class="btn sm" type="button" id="jSig">Siguiente</button></p>` : ''}`;
+      el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const x = b.dataset.l; usadas.add(x); if (w.includes(x)) vis.add(x); else vidas--; if ([...w].every(y => vis.has(y))) aciertos++; pinta(); });
+      el.querySelector('#jSig')?.addEventListener('click', () => { p++; ronda(); });
+    };
+    pinta();
+  };
+  ronda();
+}
+
+// 4) Ordena las letras
+function jOrdenar(el, j, nv, i, otra) {
+  const lista = barajarJ((j.items || []).map(([a, b]) => [letrasJ(a), b]).filter(([w]) => w.length >= 2)).slice(0, [0, 4, 5, 6, 8][nv]);
+  let p = 0, aciertos = 0;
+  const ronda = () => {
+    if (p >= lista.length) return finJuego(el, `¡Terminó! Ordenó bien ${aciertos} de ${lista.length} palabras.`, otra);
+    const [w, pista] = lista[p]; let fichas = [...w].map((x, k) => ({ x, k })); do { fichas = barajarJ(fichas); } while (w.length > 1 && fichas.map(f => f.x).join('') === w && new Set(w).size > 1);
+    const elegidas = [];
+    const pinta = (res) => {
+      el.innerHTML = `<p class="jg-info">Palabra ${p + 1} de ${lista.length}</p>${pista ? `<p class="jg-pista">Pista: ${esc(pista)}</p>` : ''}${nv <= 1 ? `<p class="muted">Empieza por <b>${w[0]}</b></p>` : ''}
+        <div class="jg-hueco">${[...w].map((_, k) => `<span>${elegidas[k] ? elegidas[k].x : ''}</span>`).join('')}</div>
+        <div class="jg-fichas">${fichas.map(f => `<button type="button" data-k="${f.k}" ${elegidas.includes(f) || res ? 'disabled' : ''}>${f.x}</button>`).join('')}</div>
+        ${res ? `<p class="jg-res"><strong>${res === 'ok' ? '¡Correcto!' : 'Era: ' + w}</strong> <button class="btn sm" type="button" id="jSig">Siguiente</button></p>` : `<p><button class="btn ghost sm" type="button" id="jBor">Borrar última</button></p>`}`;
+      el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { elegidas.push(fichas.find(f => f.k === +b.dataset.k)); if (elegidas.length === w.length) { const ok = elegidas.map(f => f.x).join('') === w; if (ok) aciertos++; pinta(ok ? 'ok' : 'mal'); } else pinta(); });
+      el.querySelector('#jBor')?.addEventListener('click', () => { elegidas.pop(); pinta(); });
+      el.querySelector('#jSig')?.addEventListener('click', () => { p++; ronda(); });
+    };
+    pinta();
+  };
+  ronda();
+}
+
+// 5) Laberinto (se genera uno distinto cada vez)
+function jLaberinto(el, j, nv, i, otra) {
+  const n = [0, 5, 7, 10, 13][nv], W = Array.from({ length: n * n }, () => [1, 1, 1, 1]), vis = new Set([0]), pila = [0];   // paredes: arriba, derecha, abajo, izquierda
+  const DR = [[-1, 0], [0, 1], [1, 0], [0, -1]];
+  while (pila.length) {
+    const c = pila[pila.length - 1], r = Math.floor(c / n), k = c % n;
+    const op = DR.map(([dr, dc], d) => [r + dr, k + dc, d]).filter(([a, b]) => a >= 0 && b >= 0 && a < n && b < n && !vis.has(a * n + b));
+    if (!op.length) { pila.pop(); continue; }
+    const [a, b, d] = op[Math.floor(Math.random() * op.length)], x = a * n + b;
+    W[c][d] = 0; W[x][(d + 2) % 4] = 0; vis.add(x); pila.push(x);
+  }
+  let pos = 0, pasos = 0, fin = false;
+  el.innerHTML = `<p class="jg-info">Lleve a 🐣 hasta la ⭐ · use las flechas o toque una casilla vecina.</p><div class="jg-lab" style="--n:${n}"></div>
+    <div class="jg-flechas"><button type="button" data-d="0" aria-label="Arriba">▲</button><button type="button" data-d="3" aria-label="Izquierda">◀</button><button type="button" data-d="2" aria-label="Abajo">▼</button><button type="button" data-d="1" aria-label="Derecha">▶</button></div>`;
+  const tab = el.querySelector('.jg-lab'), cel = [];
+  W.forEach((w, c) => { const d = document.createElement('div'); d.className = 'jg-c'; d.style.cssText = `border-top-width:${w[0] ? 2 : 0}px;border-right-width:${w[1] ? 2 : 0}px;border-bottom-width:${w[2] ? 2 : 0}px;border-left-width:${w[3] ? 2 : 0}px`; d.onclick = () => { const r = Math.floor(c / n) - Math.floor(pos / n), k = c % n - pos % n; const dd = DR.findIndex(([a, b]) => a === r && b === k); if (dd >= 0) mover(dd); }; cel.push(d); tab.appendChild(d); });
+  const pinta = () => cel.forEach((d, c) => { d.textContent = c === pos ? '🐣' : c === n * n - 1 ? '⭐' : ''; d.classList.toggle('pas', c === pos); });
+  const mover = d => {
+    if (fin || W[pos][d]) return;
+    pos += DR[d][0] * n + DR[d][1]; pasos++; pinta();
+    if (pos === n * n - 1) { fin = true; document.removeEventListener('keydown', tecla); finJuego(el, (i.texto || '¡Llegó a la meta!') + ` (${pasos} pasos)`, otra); }
+  };
+  const tecla = e => { if (!document.body.contains(tab)) return document.removeEventListener('keydown', tecla); const d = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 }[e.key]; if (d !== undefined) { e.preventDefault(); mover(d); } };
+  document.addEventListener('keydown', tecla);
+  el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => mover(+b.dataset.d));
+  pinta();
+}
+window.jugarId = id => { const i = CAM.its.find(x => x.id === id); if (i) jugar(i); };
+window.formJuego = formJuego; window.ayudaJuego = ayudaJuego; window.guardarJuego = guardarJuego; window.probarJuego = probarJuego;
+
 function elegirTipo(uid) {
-  const ayuda = { recurso: 'Lectura, guía, documento o página web (enlace).', video: 'Enlace de YouTube u otro sitio de videos.', clase: 'Enlace de Meet, Zoom o Teams con fecha y hora.', tarea: 'El estudiante escribe su respuesta o envía un enlace. Usted la califica.', cuestionario: 'Preguntas de opción múltiple, verdadero o falso, emparejamiento o respuesta corta. Se califica solo.' };
+  const ayuda = { recurso: 'Lectura, guía, documento o página web (enlace).', video: 'Enlace de YouTube u otro sitio de videos.', clase: 'Enlace de Meet, Zoom o Teams con fecha y hora.', tarea: 'El estudiante escribe su respuesta o envía un enlace. Usted la califica.', cuestionario: 'Preguntas de opción múltiple, verdadero o falso, emparejamiento o respuesta corta. Se califica solo.', juego: 'Memoria, sopa de letras, laberinto, adivina la palabra, ordena las letras o una actividad de Wordwall. Se ajusta a la edad del curso.' };
   openModal('Agregar contenido', `<div class="tipos-cam">${Object.entries(TIPO_IT).map(([t, [ico, l]]) => `<button type="button" class="tipo-cam" onclick="formItem('${uid}','${t}')"><span>${ico}</span><strong>${l}</strong><small>${ayuda[t]}</small></button>`).join('')}</div>
     <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button></div>`);
 }
 const VER_OPC = [['cierre', 'Después del cierre (recomendado)'], ['intento', 'Apenas termine el intento'], ['nunca', 'Nunca (el docente las comenta en clase)']];
 function formItem(uid, tipo, id) {
+  if (tipo === 'juego') return formJuego(uid, id);
   const i = id ? CAM.its.find(x => x.id === id) : { titulo: '', texto: '', url: '', fecha: null, calificable: true, intentos: 1, visible: true };
   const [ico, tl] = TIPO_IT[tipo], conFecha = ['clase', 'tarea', 'cuestionario'].includes(tipo), cal = ['tarea', 'cuestionario'].includes(tipo);
   const lUrl = { recurso: 'Enlace del recurso (opcional si escribe el texto)', video: 'Enlace del video', clase: 'Enlace de la reunión (Meet, Zoom, Teams)', tarea: 'Material de apoyo (enlace, opcional)', cuestionario: 'Material de apoyo (enlace, opcional)' }[tipo];
