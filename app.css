@@ -704,3 +704,42 @@ tr.ok-flash > td:first-child::after{content:" ✓";color:#13599C;font-weight:700
 .btn-contrato{display:block;width:100%;max-width:170px;margin-bottom:6px;white-space:nowrap}
 .tbl select.acc{max-width:170px}
 @media screen{.modal-box .doc,.doc{background:#fff;color:#1A1A1A}.doc th,.doc td{color:#1A1A1A}.doc th{background:#EEF4FA}.doc .dh-inst,.doc .dh-t strong{color:#0B3D6E}.doc .dh-meta{color:#333}}
+
+/* v0.44.0 · Juegos del campus */
+.juego{min-height:120px;user-select:none;-webkit-user-select:none}
+.jg-info{margin:0 0 10px;font-weight:600}
+.jg-pista{margin:0 0 8px;color:var(--muted,#5D6B78)}
+.jg-mem{display:grid;grid-template-columns:repeat(var(--c),minmax(0,1fr));gap:8px;max-width:620px;margin:auto}
+.jg-carta{aspect-ratio:3/4;border-radius:12px;border:0;background:linear-gradient(135deg,#4A9BE8,#0B508B);color:#fff;font-size:clamp(.8rem,2.6vw,1.15rem);font-weight:700;cursor:pointer;padding:6px;position:relative;transition:transform .25s}
+.jg-carta span{visibility:hidden;word-break:break-word}
+.jg-carta::after{content:"?";position:absolute;inset:0;display:grid;place-items:center;font-size:1.8rem;opacity:.85}
+.jg-carta.vista,.jg-carta.ok{background:#fff;color:#0B3A66;border:2px solid #4A9BE8;transform:rotateY(360deg)}
+.jg-carta.vista span,.jg-carta.ok span{visibility:visible}
+.jg-carta.vista::after,.jg-carta.ok::after{content:none}
+.jg-carta.ok{border-color:#1F8A4C;background:#E7F6EC}
+.jg-sopa-w{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start;justify-content:center}
+.jg-sopa{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:2px;width:min(100%,520px)}
+.jg-l{aspect-ratio:1;border:1px solid #D9E4EE;background:#fff;color:#1C2B39;font-weight:700;font-size:clamp(.7rem,2.4vw,1.05rem);padding:0;border-radius:4px;cursor:pointer}
+.jg-l.sel{background:#FFE08A}.jg-l.ok{background:#BFE8CC;color:#0B3A66}.jg-l.mal{background:#F8C9C9}
+.jg-pal{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px;max-width:220px}
+.jg-pal li{padding:4px 10px;border-radius:20px;background:#E8F1FA;color:#0B3A66;font-weight:600}
+.jg-pal li.ok{text-decoration:line-through;background:#BFE8CC}
+.jg-hueco{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0}
+.jg-hueco span{width:34px;height:42px;border-bottom:3px solid #4A9BE8;display:grid;place-items:center;font-size:1.4rem;font-weight:800}
+.jg-tecl,.jg-fichas{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:560px;margin:auto}
+.jg-tecl button,.jg-fichas button{min-width:38px;height:42px;border-radius:8px;border:1px solid #D9E4EE;background:#fff;color:#0B3A66;font-weight:700;font-size:1.05rem;cursor:pointer}
+.jg-fichas button{background:#FFE08A;border-color:#E8C24A;font-size:1.3rem;min-width:46px;height:50px}
+.jg-tecl button.ok{background:#BFE8CC}.jg-tecl button.mal{background:#F8C9C9}
+.jg-tecl button:disabled,.jg-fichas button:disabled{opacity:.45;cursor:default}
+.jg-res{text-align:center;margin-top:12px}
+.jg-lab{display:grid;grid-template-columns:repeat(var(--n),1fr);width:min(100%,480px);margin:auto;background:#fff;border:2px solid #0B3A66}
+.jg-c{aspect-ratio:1;border:0 solid #0B3A66;display:grid;place-items:center;font-size:clamp(.7rem,3.4vw,1.5rem);cursor:pointer}
+.jg-c.pas{background:#FFF4CC}
+.jg-flechas{display:grid;grid-template-columns:repeat(3,52px);grid-template-areas:". u ." "l d r";gap:6px;justify-content:center;margin-top:12px}
+.jg-flechas button{height:46px;border-radius:10px;border:0;background:#1866B0;color:#fff;font-size:1.1rem;cursor:pointer}
+.jg-flechas [data-d="0"]{grid-area:u}.jg-flechas [data-d="3"]{grid-area:l}.jg-flechas [data-d="2"]{grid-area:d}.jg-flechas [data-d="1"]{grid-area:r}
+.jg-fin{text-align:center;margin-top:14px;padding:14px;border-radius:14px;background:#E7F6EC;color:#14532D}
+.jg-conf{font-size:2rem;animation:jgSalto .8s ease-in-out infinite alternate}
+@keyframes jgSalto{from{transform:translateY(0)}to{transform:translateY(-8px)}}
+.jg-ww{position:relative;width:100%;aspect-ratio:4/3;max-height:70vh}
+.jg-ww iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:10px;background:#fff}
