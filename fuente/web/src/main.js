@@ -5428,7 +5428,8 @@ const NIVELES_J = [['', 'Según la edad del curso (recomendado)'], ['1', 'Muy f�
 const NIVEL_TXT = ['', 'muy fácil', 'fácil', 'medio', 'difícil'];
 const nivelGrado = gr => { const x = +(gr ?? 3); return x <= 0 ? 1 : x <= 2 ? 2 : x <= 5 ? 3 : 4; };
 const barajarJ = a => { const b = [...a]; for (let k = b.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [b[k], b[j]] = [b[j], b[k]]; } return b; };
-const lineasJ = t => String(t || '').split(/\n/).map(x => x.trim()).filter(Boolean).slice(0, 40).map(x => { const p = x.split('='); return [p[0].trim(), p.slice(1).join('=').trim()]; }).filter(x => x[0]);
+// v0.44.1: la pareja se separa con =, :, →, | o un guion con espacios (perro = dog · perro: dog · perro - dog)
+const lineasJ = t => String(t || '').split(/\n/).map(x => x.trim()).filter(Boolean).slice(0, 40).map(x => { const m = x.match(/^(.*?)\s*(?:=|→|->|\||:|\s[-–]\s)\s*(.*)$/); return m ? [m[1].trim(), m[2].trim()] : [x, '']; }).filter(x => x[0]);
 const letrasJ = w => String(w || '').toUpperCase().normalize('NFD').replace(/Ñ/g, 'Ñ').replace(/[̀-ͯ]/g, '').replace(/[^A-ZÑ]/g, '');
 const wwSrc = s => { const m = String(s || '').match(/https:\/\/(?:www\.)?wordwall\.net\/[^\s"'<>]*embed\/[^\s"'<>]+/i); return m ? m[0].replace(/&amp;/g, '&') : null; };
 const wwLink = s => { const m = String(s || '').match(/https:\/\/(?:www\.)?wordwall\.net\/[^\s"'<>]+/i); return m ? m[0].replace(/&amp;/g, '&') : null; };
@@ -5447,8 +5448,8 @@ function formJuego(uid, id) {
       ${fIn('iTit', 'Título', i.titulo, 'maxlength="120" placeholder="Ejemplo: Animales de la granja"')}
       <label class="field"><span>Dificultad</span><select id="jNiv">${NIVELES_J.map(([v, l]) => opt(v, l, String(j.nivel || ''))).join('')}</select></label></div>
     <p class="muted" id="jNivTxt">Este curso (${esc(g?.nombre || '')}) juega en nivel <strong>${NIVEL_TXT[nivelGrado(g?.grado)]}</strong> si deja «Según la edad del curso».</p>
-    <label class="field full"><span id="jLbl">Palabras</span><textarea id="jTxt" rows="7" maxlength="3500">${esc(txt)}</textarea></label>
-    <p class="muted" id="jAyu"></p>
+    <label class="field full"><span id="jLbl">Palabras</span><textarea id="jTxt" rows="7" maxlength="3500" oninput="verJuego()">${esc(txt)}</textarea></label>
+    <p class="muted" id="jAyu"></p><div class="note" id="jVer" hidden></div>
     ${fTa('iTxt', 'Instrucciones para el estudiante (opcional)', i.texto, '')}
     <label class="chk"><input type="checkbox" id="iVis" ${i.visible ? 'checked' : ''}> Visible para los estudiantes</label>
     <div class="modal-foot">${id ? `<button class="btn ghost" type="button" onclick="borrarItem('${id}')">Borrar</button>` : ''}<button class="btn ghost" type="button" onclick="probarJuego('${uid}')">▶ Probar</button><button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button><button class="btn" type="button" id="iBtn" onclick="guardarJuego('${uid}','${id || ''}')">Guardar</button></div>`);
@@ -5460,6 +5461,17 @@ function ayudaJuego() {
   $('#jLbl').textContent = c === 'wordwall' ? 'Código para insertar o enlace de Wordwall' : c === 'memoria' ? 'Parejas (una por línea)' : c === 'laberinto' ? 'No hace falta escribir nada aquí' : 'Palabras (una por línea)';
   $('#jTxt').disabled = c === 'laberinto';
   $('#jNiv').closest('.field').style.display = c === 'wordwall' ? 'none' : '';
+  verJuego();
+}
+// Muestra al docente cómo quedaron las parejas o palabras mientras escribe (evita errores al digitar)
+function verJuego() {
+  const c = $('#jCla')?.value, el = $('#jVer'); if (!el) return;
+  if (!['memoria', 'sopa', 'adivina', 'ordenar'].includes(c)) { el.hidden = true; return; }
+  const it = lineasJ(vv('jTxt')); el.hidden = !it.length;
+  if (c === 'memoria') {
+    const solas = it.filter(([, b]) => !b).length;
+    el.innerHTML = `<strong>${it.length} pareja${it.length === 1 ? '' : 's'}:</strong> ${it.map(([a, b]) => `${esc(a)} ↔ ${esc(b || a)}`).join(' · ')}${solas ? `<br><span class="err" style="font-weight:400">${solas === 1 ? 'Una línea no tiene' : solas + ' líneas no tienen'} pareja: esa carta se empareja con una carta igual. Para dos cartas distintas escriba las dos en la misma línea con =, por ejemplo: perro = dog</span>` : ''}`;
+  } else el.innerHTML = `<strong>${it.length} palabra${it.length === 1 ? '' : 's'}:</strong> ${it.map(([a, b]) => esc(letrasJ(a)) + (b ? ` <span class="muted">(${esc(b)})</span>` : '')).join(' · ')}`;
 }
 function leerJuego() {
   const clase = $('#jCla').value, raw = vv('jTxt'), d = { titulo: vv('iTit'), texto: vv('iTxt') || null, visible: $('#iVis').checked, url: null, juego: { clase, nivel: $('#jNiv').value || '', items: [] } };
@@ -5643,7 +5655,7 @@ function jLaberinto(el, j, nv, i, otra) {
   pinta();
 }
 window.jugarId = id => { const i = CAM.its.find(x => x.id === id); if (i) jugar(i); };
-window.formJuego = formJuego; window.ayudaJuego = ayudaJuego; window.guardarJuego = guardarJuego; window.probarJuego = probarJuego;
+window.formJuego = formJuego; window.verJuego = verJuego; window.ayudaJuego = ayudaJuego; window.guardarJuego = guardarJuego; window.probarJuego = probarJuego;
 
 function elegirTipo(uid) {
   const ayuda = { recurso: 'Lectura, guía, documento o página web (enlace).', video: 'Enlace de YouTube u otro sitio de videos.', clase: 'Enlace de Meet, Zoom o Teams con fecha y hora.', tarea: 'El estudiante escribe su respuesta o envía un enlace. Usted la califica.', cuestionario: 'Preguntas de opción múltiple, verdadero o falso, emparejamiento o respuesta corta. Se califica solo.', juego: 'Memoria, sopa de letras, laberinto, adivina la palabra, ordena las letras o una actividad de Wordwall. Se ajusta a la edad del curso.' };
