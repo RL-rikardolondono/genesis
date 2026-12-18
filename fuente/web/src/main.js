@@ -5188,7 +5188,7 @@ function vCampusFam() {
       <label class="field"><span>Periodo</span><select onchange="sel.cp=+this.value;render()">${perOpts(sel.cp, grupo(est(propio())?.grupo_id))}</select></label>${temaSelector()}</div>
       ${sel.cfa !== 'todas' && (CAM.cursos || []).find(x => x.asignatura_id === sel.cfa)?.descripcion ? `<p class="muted">${esc(CAM.cursos.find(x => x.asignatura_id === sel.cfa).descripcion)}</p>` : ''}
       ${uns.length ? uns.map(u => { const its = CAM.its.filter(i => i.unidad_id === u.id), a = S.asigs.find(x => x.id === u.asignatura_id);
-        return `<section class="cam-unidad">${u.banner ? `<img class="banner-u" src="${imgSrc(u.banner)}" alt="">` : ''}<h3><span class="tag">${esc(a?.nombre || '')}</span> ${esc(u.titulo)}</h3>${u.descripcion ? `<p class="muted">${esc(u.descripcion)}</p>` : ''}
+        return `<section class="cam-unidad">${u.banner ? `<img class="banner-u" src="${imgSrc(u.banner)}" alt="">` : ''}<h3><span class="tag">${esc(a?.nombre || '')}</span> ${esc(u.titulo)}</h3>${u.descripcion ? `<p class="muted txt-cam">${textoRico(u.descripcion)}</p>` : ''}
           ${its.length ? `<ul class="list cam-list">${its.map(i => itemFamHTML(i)).join('')}</ul>` : '<p class="muted">Esta unidad aún no tiene contenidos.</p>'}</section>`; }).join('')
       : `<p class="empty">No hay unidades publicadas en el periodo ${sel.cp}${sel.cfa !== 'todas' ? ' para esta asignatura' : ''}.</p>`}</div>`;
 }
@@ -5205,7 +5205,7 @@ async function abrirItem(id) {
   if (i.tipo === 'cuestionario') return abrirCuestionario(i);
   if (i.tipo === 'juego') { jugar(i); if (isAcud()) return; const nj = await guard(() => q(db.rpc('campus_abrir', { p_item: id, p_est: propio() }))); if (nj !== undefined) { CAM.vis.add(id); gemasToast(nj, 'por jugar'); } return; }
   const w = i.url ? window.open(i.url, '_blank', 'noopener') : null;
-  if (!i.url || !w) openModal(i.titulo, `${i.fecha ? `<p><strong>${i.tipo === 'clase' ? 'Fecha de la clase' : 'Fecha'}:</strong> ${fechaHoraTxt(i.fecha)}</p>` : ''}${i.texto ? `<p style="white-space:pre-wrap">${esc(i.texto)}</p>` : ''}
+  if (!i.url || !w) openModal(i.titulo, `${i.fecha ? `<p><strong>${i.tipo === 'clase' ? 'Fecha de la clase' : 'Fecha'}:</strong> ${fechaHoraTxt(i.fecha)}</p>` : ''}${i.texto ? `<p class="txt-cam">${textoRico(i.texto)}</p>` : ''}
     ${i.url ? `<p><a class="btn" href="${esc(i.url)}" target="_blank" rel="noopener">Abrir enlace</a></p>` : ''}<div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Cerrar</button></div>`);
   if (isAcud()) return; // solo cuenta (y da gemas) cuando lo abre el estudiante
   const n = await guard(() => q(db.rpc('campus_abrir', { p_item: id, p_est: propio() })));
@@ -5222,7 +5222,7 @@ function estadoItemAcud(i) {
 function formTareaFam(i) {
   const x = CAM.ent[i.id], cal = x?.estado === 'Calificada';
   openModal(i.titulo, `${i.fecha ? `<p><strong>Fecha límite:</strong> ${fechaHoraTxt(i.fecha)}${vencido(i) && !x ? ' <span class="tag t3">Vencida: todavía puede entregarla, quedará como tardía</span>' : ''}</p>` : ''}
-    ${i.texto ? `<div class="note" style="white-space:pre-wrap">${esc(i.texto)}</div>` : ''}${i.url ? `<p><a href="${esc(i.url)}" target="_blank" rel="noopener">Material de apoyo</a></p>` : ''}
+    ${i.texto ? `<div class="note txt-cam">${textoRico(i.texto)}</div>` : ''}${i.url ? `<p><a href="${esc(i.url)}" target="_blank" rel="noopener">Material de apoyo</a></p>` : ''}
     ${cal ? `<div class="panel"><h3>Calificación: ${chip(x.nota)}</h3>${x.comentario ? `<p><strong>Comentario del docente:</strong> ${esc(x.comentario)}</p>` : ''}<p class="muted">Entregada el ${fechaHoraTxt(x.entregado_en) || '—'}</p></div>` :
     `${x ? `<p class="ok">✓ Entregada el ${fechaHoraTxt(x.entregado_en)}. Puede corregirla mientras el docente no la califique.</p>` : ''}
     <label class="field full"><span>Su respuesta</span><textarea id="tTx" rows="6" maxlength="4000" placeholder="Escriba aquí su respuesta">${esc(x?.texto || '')}</textarea></label>
@@ -5243,7 +5243,7 @@ async function abrirCuestionario(i) {
   const d = await guard(() => q(db.rpc('campus_cuestionario', { p_item: i.id, p_est: propio() }))); if (!d) return;
   quiz = { i, d };
   const quedan = d.intentos - d.usados, cerrado = vencido(i);
-  const info = `${i.texto ? `<div class="note" style="white-space:pre-wrap">${esc(i.texto)}</div>` : ''}<p class="muted">${pl(d.preguntas.length, 'pregunta', 'preguntas')} · ${d.intentos === 1 ? 'un intento' : d.intentos + ' intentos (queda la mejor calificación)'}${i.fecha ? ' · hasta ' + fechaHoraTxt(i.fecha) : ''}</p>`;
+  const info = `${i.texto ? `<div class="note txt-cam">${textoRico(i.texto)}</div>` : ''}<p class="muted">${pl(d.preguntas.length, 'pregunta', 'preguntas')} · ${d.intentos === 1 ? 'un intento' : d.intentos + ' intentos (queda la mejor calificación)'}${i.fecha ? ' · hasta ' + fechaHoraTxt(i.fecha) : ''}</p>`;
   if (d.usados && (quedan <= 0 || cerrado)) return openModal(i.titulo, `${info}<div class="panel"><h3>${d.oculto ? `Respuestas enviadas. La calificación se verá ${d.ver_desde ? 'desde el ' + fechaHoraTxt(d.ver_desde) : 'cuando el docente la publique'}` : `Su calificación: ${chip(d.nota)}`}</h3><p class="muted">${quedan <= 0 ? 'Ya usó todos los intentos.' : 'El cuestionario ya cerró.'}</p></div><div class="modal-foot"><button class="btn" type="button" onclick="closeModal()">Cerrar</button></div>`);
   if (cerrado) return openModal(i.titulo, `${info}<p class="empty">El cuestionario cerró el ${fechaHoraTxt(i.fecha)}.</p><div class="modal-foot"><button class="btn" type="button" onclick="closeModal()">Cerrar</button></div>`);
   if (!d.preguntas.length) return openModal(i.titulo, `${info}<p class="empty">El docente aún está preparando las preguntas.</p><div class="modal-foot"><button class="btn" type="button" onclick="closeModal()">Cerrar</button></div>`);
@@ -5295,10 +5295,10 @@ function vCampusStaff() {
     `<div class="panel"><div class="toolbar"><label class="field"><span>Curso</span><select onchange="campusSel('cg',this.value)">${gs.map(x => opt(x.id, x.nombre, sel.cg)).join('')}</select></label>
       <label class="field"><span>${g.nivel === 'preescolar' ? 'Dimensión' : 'Asignatura'}</span><select onchange="campusSel('ca',this.value)">${as.map(x => opt(x.id, x.nombre, sel.ca)).join('')}</select></label>
       <label class="field"><span>Periodo</span><select onchange="sel.cp=+this.value;render()">${perOpts(sel.cp, grupo(sel.cg))}</select></label>
-      ${edita && sel.ctab !== 'part' && sel.ctab !== 'calif' ? `<button class="btn" type="button" style="margin-left:auto" onclick="formUnidad()">+ Nueva unidad</button>` : ''}</div>
+      ${edita && a && sel.ctab !== 'part' && sel.ctab !== 'calif' ? `<button class="btn" type="button" style="margin-left:auto" onclick="formUnidad()">+ Nueva unidad</button>` : ''}</div>
       ${a ? cursoCabecera(g, a, edita) : ''}
       <div class="tabs" role="tablist">${[['cont', 'Contenidos'], ['part', 'Participantes'], ['calif', 'Calificador']].map(([k, l]) => `<button type="button" role="tab" aria-selected="${(sel.ctab || 'cont') === k}" onclick="campusTab('${k}')">${l}</button>`).join('')}</div>
-      ${!a ? '<p class="empty">No hay asignaturas para este curso.</p>' : sel.ctab === 'part' ? participantesHTML() : sel.ctab === 'calif' ? calificadorHTML(g) : uns.length ? uns.map(u => unidadStaffHTML(u, edita, nEst)).join('')
+      ${!a ? `<div class="empty">${esc(g.nombre)} todavía no tiene ${g.nivel === 'preescolar' ? 'dimensiones' : 'asignaturas'} en el plan de estudios, por eso no se pueden crear unidades.${isDir() ? ` <br><button class="btn sm" type="button" style="margin-top:8px" onclick="irPtab('plan')">Agregarlas en Parametrización</button>` : ' Pídale a la coordinación que las agregue.'}</div>` : sel.ctab === 'part' ? participantesHTML() : sel.ctab === 'calif' ? calificadorHTML(g) : uns.length ? uns.map(u => unidadStaffHTML(u, edita, nEst)).join('')
         : `<div class="empty">Aún no hay unidades en el periodo ${sel.cp}.${edita ? ' Oprima <strong>+ Nueva unidad</strong> y luego agregue sus contenidos.' : ''}</div>`}</div>
     ${edita ? `<div class="note"><strong>¿Cómo funciona?</strong> 1) Cree una unidad. 2) Agregue contenidos: recursos y videos (con su enlace), clases en vivo (enlace de Meet, Zoom o Teams), tareas y cuestionarios.
       3) Los estudiantes de ${esc(g.nombre)} los ven en su campus y ganan gemas al participar. 4) Califique las tareas en <em>Entregas</em>; los cuestionarios se califican solos.</div>` : ''}`;
@@ -5373,7 +5373,7 @@ function unidadStaffHTML(u, edita, nEst) {
   const its = CAM.its.filter(i => i.unidad_id === u.id);
   return `<section class="cam-unidad">${u.banner ? `<img class="banner-u" src="${imgSrc(u.banner)}" alt="">` : ''}<div class="cam-uh"><h3>${esc(u.titulo)} ${u.visible ? '' : '<span class="tag">Oculta para los estudiantes</span>'}</h3>
     ${edita ? `<div class="toolbar"><button class="btn sm" type="button" onclick="elegirTipo('${u.id}')">+ Agregar contenido</button><button class="btn ghost sm" type="button" onclick="formUnidad('${u.id}')">Editar unidad</button><button class="btn ghost sm" type="button" onclick="copiarUnidad('${u.id}')">Copiar a otro curso</button></div>` : ''}</div>
-    ${u.descripcion ? `<p class="muted">${esc(u.descripcion)}</p>` : ''}
+    ${u.descripcion ? `<p class="muted txt-cam">${textoRico(u.descripcion)}</p>` : ''}
     ${its.length ? `<ul class="list cam-list">${its.map(i => { const [ico, tl] = TIPO_IT[i.tipo], c = CAM.cnt[i.id] || { ent: 0, cal: 0, vis: 0 };
       const cuenta = i.tipo === 'tarea' ? `Entregas: ${c.ent} de ${nEst} · Calificadas: ${c.cal}` : i.tipo === 'cuestionario' ? `${pl(i.n_preg, 'pregunta', 'preguntas')} · Respondieron: ${c.ent} de ${nEst} · Los estudiantes ven su nota: ${({ cierre: 'después del cierre', intento: 'al terminar', nunca: 'nunca' })[i.ver_nota || 'cierre']}` : `Lo abrieron: ${c.vis} de ${nEst}${i.tipo === 'clase' && !i.url ? ' · <span class="err" style="font-weight:400">Falta el enlace de la clase</span>' : ''}`;
       return `<li class="cam-it"><span class="cam-ico" aria-hidden="true">${ico}</span><div class="cam-tx"><strong>${esc(i.titulo)}</strong> ${i.visible ? '' : '<span class="tag">Oculto</span>'} ${i.calificable ? '<span class="tag piar">Cuenta para calificaciones</span>' : ''}
@@ -5384,19 +5384,35 @@ function unidadStaffHTML(u, edita, nEst) {
           ${edita ? `<button class="btn ghost sm" type="button" onclick="formItem('${u.id}','${i.tipo}','${i.id}')">Editar</button>` : ''}</div></li>`; }).join('')}</ul>`
       : '<p class="muted">Sin contenidos todavía.</p>'}</section>`;
 }
+// v0.44.2: textos del campus con enlaces que se abren con un clic e imágenes de internet (pegue la dirección de la imagen en una línea)
+const RX_URL = /https?:\/\/[^\s<>"']+/g, RX_IMG = /^https?:\/\/\S+\.(?:png|jpe?g|gif|webp|svg)(?:\?\S*)?$|^https:\/\/(?:[a-z0-9-]+\.)*(?:googleusercontent|gstatic|fbcdn|twimg|pinimg|staticflickr)\.[a-z.]+\/\S+$/i;
+function textoRico(t) {
+  return String(t || '').split('\n').map(l => { const x = l.trim();
+    if (RX_IMG.test(x)) return `<img class="img-cam" src="${esc(x)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('a'),{href:this.src,target:'_blank',rel:'noopener',textContent:'Ver imagen'}))">`;
+    let o = '', k = 0; for (const m of l.matchAll(RX_URL)) { const u = m[0].replace(/[.,;:)]+$/, ''); o += esc(l.slice(k, m.index)) + `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.length > 60 ? u.slice(0, 57) + '…' : u)}</a>`; k = m.index + u.length; }
+    return o + esc(l.slice(k)); }).join('<br>');
+}
+// pegar una imagen (copiada de internet o una captura) en la ventana de la unidad la pone como imagen de encabezado
+document.addEventListener('paste', e => {
+  const inp = $('#uBan'); if (!inp || $('#modal').hidden) return;
+  const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/')); if (!f) return;
+  e.preventDefault(); const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; previaImg(inp, 'uPrev'); toast('Imagen pegada como encabezado de la unidad');
+});
 function formUnidad(id) {
   const n = CAM.uns.filter(x => x.periodo === +sel.cp).length + 1;
   const u = id ? CAM.uns.find(x => x.id === id) : { titulo: '', descripcion: '', visible: true };
   // Revisión 20 oct: el número de la unidad va aparte y el campo del título queda vacío y señalado, para que se entienda qué escribir
   openModal(id ? 'Editar unidad' : `Nueva unidad (Unidad ${n})`, `<div class="formgrid"><label class="field full"><span>Título de la unidad ${id ? '' : `<span class="muted">(quedará "Unidad ${n}: …")</span>`}</span><input id="uTit" value="${esc(u.titulo)}" maxlength="110" placeholder="Ej.: Los seres vivos y su entorno" data-pref="${id ? '' : `Unidad ${n}: `}"></label></div>
     ${fTa('uDes', 'Descripción (opcional)', u.descripcion, 'Qué se trabajará en esta unidad')}
-    <label class="field full"><span>Imagen de encabezado (banner) de la unidad, opcional. Se guarda liviana</span>${u.banner ? `<img class="banner-u" id="uPrev" src="${imgSrc(u.banner)}" alt="">` : ''}<input type="file" id="uBan" accept="image/*" onchange="previaImg(this,'uPrev')"></label>
+    <label class="field full"><span>Imagen de encabezado (banner) de la unidad, opcional. Se guarda liviana</span>${u.banner ? `<img class="banner-u" id="uPrev" src="${imgSrc(u.banner)}" alt="">` : ''}<input type="file" id="uBan" accept="image/*" onchange="previaImg(this,'uPrev')"><small class="muted">También puede copiar una imagen (clic derecho › Copiar imagen) y pegarla aquí con Ctrl+V. Para mostrar más imágenes o enlaces, pegue su dirección en la descripción, cada una en su propia línea.</small></label>
     ${u.banner ? '<label class="chk"><input type="checkbox" id="uSinBan"> Quitar la imagen</label><br>' : ''}
     <label class="chk"><input type="checkbox" id="uVis" ${u.visible ? 'checked' : ''}> Visible para los estudiantes</label>
     <p class="muted">La unidad queda en el periodo ${sel.cp} de ${esc(S.asigs.find(a => a.id === sel.ca)?.nombre || '')}, ${esc(grupo(sel.cg)?.nombre || '')}.</p>
     <div class="modal-foot">${id ? `<button class="btn ghost" type="button" onclick="borrarUnidad('${id}')">Borrar unidad</button>` : ''}<button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button><button class="btn" type="button" id="uBtn" onclick="guardarUnidad('${id || ''}')">Guardar</button></div>`);
 }
 async function guardarUnidad(id) {
+  if (!id && !sel.ca) return toast('Primero escoja la asignatura o dimensión del curso');
+  if (vv('uDes').length > 1000) return toast(`La descripción es muy larga (${vv('uDes').length} letras; máximo 1.000). Ponga el resto como un contenido «Recurso o lectura» dentro de la unidad`);
   const t = vv('uTit').replace(/^Unidad \d+:\s*/i, '');
   if (t.length < 3) { $('#uTit').closest('.field').classList.add('falta'); $('#uTit').focus(); return toast('Escriba el título de la unidad (por ejemplo: Los seres vivos)'); }
   const d = { titulo: ($('#uTit').dataset.pref || (vv('uTit').match(/^Unidad \d+:\s*/i)?.[0] ?? '')) + t, descripcion: vv('uDes') || null, visible: $('#uVis').checked };
