@@ -873,8 +873,10 @@ let navAtras = false;
 let atrasBase = 0, baseLista = false;
 function prepararAtras() {
   if (baseLista) return; baseLista = true;
-  history.replaceState({ v: '__base' }, ''); history.pushState({ v: view }, '');
+  history.replaceState({ v: '__base' }, ''); // la guarda se pone con el primer toque de la persona (ver abajo)
 }
+// 18 dic 2026: la protección del «atrás» se arma con un toque de la persona (Chrome salta las marcas puestas sin toque)
+['pointerdown','touchstart','keydown','click'].forEach(n => addEventListener(n, () => { if (history.state?.v === '__base' && Date.now() - atrasBase > 2500) history.pushState({ v: view }, ''); }, true));
 window.addEventListener('popstate', e => {
   if (!$('#modal').hidden) { closeModal(); history.pushState({ v: view }, ''); return; }
   const side = document.querySelector('.side.open'); if (side) { side.classList.remove('open'); history.pushState({ v: view }, ''); return; }
@@ -883,7 +885,6 @@ window.addEventListener('popstate', e => {
     if (modo === 'colegio' && ctx && view !== 'inicio') { history.pushState({ v: view }, ''); navAtras = true; go('inicio'); history.replaceState({ v: 'inicio' }, ''); return; }
     if (Date.now() - atrasBase < 2500) return;
     atrasBase = Date.now(); toast('Oprima "atrás" otra vez para salir de Colegio-IA');
-    setTimeout(() => { if (history.state?.v === '__base') history.pushState({ v: view }, ''); }, 2500);
     return;
   }
   if (modo !== 'colegio' || !ctx) return;
