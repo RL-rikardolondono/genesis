@@ -879,10 +879,11 @@ window.addEventListener('popstate', e => {
   if (!$('#modal').hidden) { closeModal(); history.pushState({ v: view }, ''); return; }
   const side = document.querySelector('.side.open'); if (side) { side.classList.remove('open'); history.pushState({ v: view }, ''); return; }
   if (e.state?.v === '__base') {
-    if (Date.now() - atrasBase < 2500) { history.back(); return; }
-    atrasBase = Date.now(); history.pushState({ v: view }, '');
-    if (modo === 'colegio' && ctx && view !== 'inicio') { navAtras = true; go('inicio'); history.replaceState({ v: 'inicio' }, ''); }
-    else toast('Oprima "atrás" otra vez para salir de Colegio-IA');
+    // 18 dic 2026: doble «atrás» para salir. No se vuelve a armar al instante: si el segundo «atrás» llega antes de 2,5 s, el teléfono cierra la app
+    if (modo === 'colegio' && ctx && view !== 'inicio') { history.pushState({ v: view }, ''); navAtras = true; go('inicio'); history.replaceState({ v: 'inicio' }, ''); return; }
+    if (Date.now() - atrasBase < 2500) return;
+    atrasBase = Date.now(); toast('Oprima "atrás" otra vez para salir de Colegio-IA');
+    setTimeout(() => { if (history.state?.v === '__base') history.pushState({ v: view }, ''); }, 2500);
     return;
   }
   if (modo !== 'colegio' || !ctx) return;
