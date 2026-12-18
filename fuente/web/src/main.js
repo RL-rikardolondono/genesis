@@ -876,7 +876,7 @@ function prepararAtras() {
   history.replaceState({ v: '__base' }, ''); // la guarda se pone con el primer toque de la persona (ver abajo)
 }
 // 18 dic 2026: la protección del «atrás» se arma con un toque de la persona (Chrome salta las marcas puestas sin toque)
-['pointerdown','touchstart','keydown','click'].forEach(n => addEventListener(n, () => { if (history.state?.v === '__base' && Date.now() - atrasBase > 2500) history.pushState({ v: view }, ''); }, true));
+['pointerdown','touchstart','keydown','click'].forEach(n => addEventListener(n, () => { if (window.__armT || history.state?.v !== '__base') return; window.__armT = setTimeout(() => { window.__armT = 0; if (history.state?.v === '__base' && Date.now() - atrasBase > 2500) history.pushState({ v: view }, ''); }, 350); }, true));
 window.addEventListener('popstate', e => {
   if (!$('#modal').hidden) { closeModal(); history.pushState({ v: view }, ''); return; }
   const side = document.querySelector('.side.open'); if (side) { side.classList.remove('open'); history.pushState({ v: view }, ''); return; }
