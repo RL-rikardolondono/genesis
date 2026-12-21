@@ -5,7 +5,7 @@ import pg from 'pg';
 
 const APP = 'https://colegio-ia.skynetgenesis.com/';
 const WA = 'https://wa.me/573044375758?text=' + encodeURIComponent('Hola. Estoy probando Colegio-IA y quiero ayuda.');
-const REMITENTE = process.env.BREVO_REMITENTE || 'contacto@skynetgenesis.com';
+const REMITENTE = process.env.BREVO_REMITENTE || 'soporte@skynetgenesis.com';
 const cop = n => '$' + Number(n || 0).toLocaleString('es-CO');
 const fecha = f => new Date(f + 'T12:00:00Z').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
