@@ -438,7 +438,7 @@ async function cargarMiembros() {
    Acceso: iniciar sesión, crear cuenta, activar código
    ===================================================================== */
 const SG_ICONO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" aria-hidden="true"><rect x="4" y="4" width="192" height="192" rx="46" fill="#1E3A4C"/><g stroke="#FFFFFF" stroke-linecap="round"><polygon points="100,42 150.2,71 150.2,129 100,158 49.8,129 49.8,71" fill="none" stroke-opacity=".35" stroke-width="4"/><path d="M100 100L100 42M100 100L150.2 71M100 100L150.2 129M100 100L100 158M100 100L49.8 129M100 100L49.8 71" stroke-width="6"/></g><g fill="#FFFFFF"><circle cx="150.2" cy="71" r="10"/><circle cx="150.2" cy="129" r="10"/><circle cx="100" cy="158" r="10"/><circle cx="49.8" cy="129" r="10"/><circle cx="49.8" cy="71" r="10"/></g><circle cx="100" cy="42" r="13" fill="#E0A21A"/><circle cx="100" cy="100" r="20" fill="#E0A21A"/></svg>';
-const SG_CORREO = 'contacto@skynetgenesis.com';
+const SG_CORREO = 'soporte@skynetgenesis.com';
 const sgFirma = (oscuro) => `<a class="sg-firma${oscuro ? ' oscuro' : ''}" href="https://skynetgenesis.com" target="_blank" rel="noopener"><span class="sg-ico">${SG_ICONO}</span><span>Una aplicación de<br><b class="sg-a">SKYNET</b> <b class="sg-b">GENESIS</b></span></a>`;
 const SG_PIE = `<div class="pie-sg">${SG_ICONO}<span>Documento generado con Colegio-IA · <b>SkyNet Genesis</b> · ${SG_CORREO} · WhatsApp 304 437 5758</span></div>`;
 const conPie = html => String(html).replace(/(<section class="doc[^"]*">[\s\S]*?)(<\/section>)/g, (m, a, b) => a.includes('pie-sg') ? m : a + SG_PIE + b);
@@ -3153,7 +3153,7 @@ function pantallaCerrada() {
 }
 function reciboSusc(id) {
   const p = (S.susc?.ultimos || []).find(x => x.id === id); if (!p) return;
-  showDocs(`<section class="doc"><header class="dh"><div><div class="dh-inst">SkyNet Genesis</div><div class="dh-meta">contacto@skynetgenesis.com · WhatsApp 304 437 5758</div></div><div class="dh-t"><strong>Recibo de pago</strong><br>${fmtF(p.fecha)}</div></header>
+  showDocs(`<section class="doc"><header class="dh"><div><div class="dh-inst">SkyNet Genesis</div><div class="dh-meta">soporte@skynetgenesis.com · WhatsApp 304 437 5758</div></div><div class="dh-t"><strong>Recibo de pago</strong><br>${fmtF(p.fecha)}</div></header>
     <div class="dgrid">${dato('Cliente', S.k.nombre)}${dato('NIT', S.k.nit)}${dato('Servicio', 'Suscripción de Colegio-IA, gestión escolar')}${dato('Periodo', mesTxt(p.mes))}${dato('Medio de pago', (p.medio || '') + (p.referencia ? ` (${p.referencia})` : ''))}${dato('Valor', cop(p.valor))}</div>
     <p class="dnote">Recibimos a satisfacción el pago de la suscripción del periodo indicado.</p></section>`, 'Recibo de suscripción', `Recibo Colegio-IA ${mesTxt(p.mes)}`);
 }
@@ -6980,7 +6980,7 @@ async function descargarTodo(btn) {
       { nombre: `Cartera ${S.k.anio}`, filas: tabla(cart, [['Estudiante', r => r.nombre], ['Curso', r => r.grupo], ['Estado', r => r.estado], ['Cobrado en el año', r => +r.cobrado], ['Pagado', r => +r.pagado], ['Saldo vencido', r => +r.saldo_vencido], ['Saldo total del año', r => +r.saldo_total]]) },
       { nombre: 'Historial de años', filas: tabla(hist, [['Año', r => r.anio], ['Estudiante', r => nomE[r.estudiante_id]], ['Curso', r => r.grupo_nombre], ['Resultado', r => r.resultado]]) },
       { nombre: 'Costos', filas: tabla(con, [['Año', r => r.anio], ['Concepto', r => r.nombre], ['Periodicidad', r => r.periodicidad], ['Valor', r => +r.valor], ['Meses', r => (r.meses || []).join(', ')]]) },
-      { nombre: 'Acerca de este archivo', filas: [['Colegio', S.k.nombre], ['Fecha', fechaLarga()], ['Generado con', 'Colegio-IA · SkyNet Genesis'], ['Correo', 'contacto@skynetgenesis.com'], ['WhatsApp', '304 437 5758']] },
+      { nombre: 'Acerca de este archivo', filas: [['Colegio', S.k.nombre], ['Fecha', fechaLarga()], ['Generado con', 'Colegio-IA · SkyNet Genesis'], ['Correo', 'soporte@skynetgenesis.com'], ['WhatsApp', '304 437 5758']] },
     ];
     descargarBlob(await escribirXlsx(hojas), `Información completa ${S.k.nombre} ${hoy()}.xlsx`);
     return true;

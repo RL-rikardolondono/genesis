@@ -1,6 +1,6 @@
 // Colegio-IA: correo diario a los colegios en prueba gratis (lo ejecuta GitHub Actions cada mañana).
 // Variables (secretos del repositorio): NEON_CORREO (conexión del usuario limitado correo_pruebas), BREVO_API_KEY.
-// Opcionales: BREVO_REMITENTE (correo verificado en Brevo; por defecto contacto@skynetgenesis.com), PRUEBA=1 (no envía, solo muestra).
+// Opcionales: BREVO_REMITENTE (correo verificado en Brevo; por defecto soporte@skynetgenesis.com), PRUEBA=1 (no envía, solo muestra).
 import pg from 'pg';
 
 const APP = 'https://colegio-ia.skynetgenesis.com/';
@@ -31,7 +31,7 @@ function correo(c) {
       <p>Plan elegido: hasta ${c.plan_max} estudiantes, <strong>${cop(c.valor_mes)} al mes</strong>, con todos los módulos y usuarios ilimitados.</p>
       <p style="margin:22px 0"><a href="${APP}" style="background:#14A38B;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold">Entrar a Colegio-IA</a>
       &nbsp; <a href="${WA}" style="background:#1F8A4C;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none;font-weight:bold">Hablar con un asesor</a></p>
-      <p style="color:#5D6B78;font-size:13px">SkyNet Genesis · contacto@skynetgenesis.com · WhatsApp 304 437 5758</p></div></div>`;
+      <p style="color:#5D6B78;font-size:13px">SkyNet Genesis · soporte@skynetgenesis.com · WhatsApp 304 437 5758</p></div></div>`;
   return { asunto, html };
 }
 

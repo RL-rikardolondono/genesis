@@ -27,7 +27,7 @@ for (const a of rows) {
   if (!ok && a.por_correo && a.correo && process.env.BREVO_API_KEY) {
     const html = `<div style="font-family:Arial,sans-serif;color:#1C2B39;max-width:560px"><h2 style="color:#0B4F8A">${esc(a.titulo)}</h2><p>${esc(a.cuerpo)}</p>
       <p><a href="${APP}${a.url || '/'}" style="background:#14A38B;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Ver en Colegio-IA</a></p>
-      <p style="color:#5D6B78;font-size:12px">${esc(a.colegio || '')} · Colegio-IA · SkyNet Genesis · contacto@skynetgenesis.com · WhatsApp 304 437 5758</p></div>`;
+      <p style="color:#5D6B78;font-size:12px">${esc(a.colegio || '')} · Colegio-IA · SkyNet Genesis · soporte@skynetgenesis.com · WhatsApp 304 437 5758</p></div>`;
     const r = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST', headers: { 'api-key': process.env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ sender: { name: a.colegio ? `${a.colegio} · Colegio-IA` : 'Colegio-IA', email: REMITENTE }, to: [{ email: a.correo, name: a.nombre || a.correo }], subject: a.titulo, htmlContent: html }) });
