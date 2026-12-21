@@ -760,7 +760,7 @@ function avisoCuota() {
 }
 function quien() { return `${rolLbl(ctx)}: ${ctx.nombre}`; }
 // v0.43.9: cada usuario elige color oscuro o claro (queda guardado para ese usuario en ese equipo)
-const temaColor = () => store.get('color:' + (me?.id || '')) || store.get('color') || 'oscuro';
+const temaColor = () => store.get('color:' + (me?.id || '')) || store.get('color') || 'claro';
 function aplicarColor() { const t = temaColor(); ['tema-oscuro', 'tema-oscuro-fuente'].forEach(id => { const el = document.getElementById(id); if (el) el.media = t === 'claro' ? 'not all' : 'all'; }); }
 window.cambiarColor = () => { const t = temaColor() === 'claro' ? 'oscuro' : 'claro'; store.set('color:' + (me?.id || ''), t); store.set('color', t); aplicarColor(); renderSide(); toast(t === 'claro' ? 'Pantalla en color claro' : 'Pantalla en color oscuro'); };
 function renderSide() {
