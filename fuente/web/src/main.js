@@ -351,7 +351,7 @@ function perdidas(eid) { const g = grupo(est(eid).grupo_id); if (!g || g.nivel =
    ===================================================================== */
 // v0.36 (seguridad): la fila del colegio se lee solo con las columnas que cualquier miembro puede ver (SQL 050: permisos por columna);
 // lo reservado (permisos, firma, llave de Bold, código de admisiones, plan y fechas de pago) llega por colegio_privado según el cargo
-const COLS_K = 'id,nombre,nit,dane,resolucion,ciudad,direccion,telefono,rector_nombre,secretaria_nombre,anio,periodo_actual,max_perdidas,periodos,escala,activo,creado_en,web,lema,logo,dia_limite_pago,politica_datos,asistencia_por_clase,demo,restringir_morosos,pago_efectivo,pago_efectivo_texto,pago_llave,pago_llave_valor,pago_llave_titular,pago_bold,pago_bold_url,red_facebook,red_instagram,red_youtube,red_tiktok,tienda_activa,tienda_texto,atencion,campus_activo,campus_grados,gemas_activas,pago_bold_auto,cierre_inactividad,horario_cfg,doc_precios,contrato_cfg,periodos_ciclos,periodo_actual_ciclos,admisiones_abiertas,admision_anio,admision_grados,admision_texto,matricula_linea,matricula_anio,matricula_hasta,grados_cfg,restringir_estudiante,titulo_rector';
+const COLS_K = 'id,nombre,nit,dane,resolucion,ciudad,direccion,telefono,rector_nombre,secretaria_nombre,anio,periodo_actual,max_perdidas,periodos,escala,activo,creado_en,web,lema,logo,dia_limite_pago,politica_datos,asistencia_por_clase,demo,restringir_morosos,pago_efectivo,pago_efectivo_texto,pago_llave,pago_llave_valor,pago_llave_titular,pago_bold,pago_bold_url,red_facebook,red_instagram,red_youtube,red_tiktok,tienda_activa,tienda_texto,atencion,campus_activo,campus_grados,gemas_activas,pago_bold_auto,cierre_inactividad,horario_cfg,doc_precios,contrato_cfg,periodos_ciclos,periodo_actual_ciclos,admisiones_abiertas,admision_anio,admision_grados,admision_texto,matricula_linea,matricula_anio,matricula_hasta,grados_cfg,restringir_estudiante,titulo_rector,campus_nombre,campus_banner';
 async function leerColegio(id) {
   const [k, pr] = await Promise.all([q(db.from('colegios').select(COLS_K).eq('id', id).single()), opc(q(db.rpc('colegio_privado', { p_colegio: id })), 'la configuración reservada del colegio', {})]);
   if (!k?.id) return null;   // v0.43.3: sin la fila del colegio no se arma un colegio a medias
@@ -663,7 +663,7 @@ const VIEWS = [
   { id: 'contactos', label: 'Contactos y recogida', ok: () => isDir() || isDoc(), prep: prepContactos, fn: vContactos },
   { id: 'utiles', label: 'Lista de útiles', ok: () => !isTes(), prep: prepUtiles, fn: vUtiles },
   { id: 'tienda', label: 'Tienda del colegio', ok: () => isAcud() && !!S.k?.tienda_activa, prep: prepTienda, fn: vTienda, badge: () => S.nov?.pedidos || 0 },
-  { id: 'campus', label: 'Campus virtual', ok: verCampus, prep: prepCampus, fn: vCampus, badge: () => isFam() ? S.camPend || 0 : 0 },
+  { id: 'campus', label: () => esc(nomCampus()), ok: verCampus, prep: prepCampus, fn: vCampus, badge: () => isFam() ? S.camPend || 0 : 0 },
   { id: 'gemas', label: 'Gemas y ranking', ok: () => gemasOn() && verCampus(), prep: prepGemas, fn: vGemas },
   { id: 'academico', label: 'Informes académicos', ok: () => isDir() || (isDoc() && S.dirGrupos.length > 0), prep: prepAcademico, fn: vAcademico },
   { id: 'pagos', label: 'Pagos y cartera', ok: vePagos, prep: prepPagos, fn: vPagos },
@@ -5153,7 +5153,7 @@ async function campusSel(k, v) { sel[k] = k === 'cp' ? +v : v; if (k === 'cg') s
 
 // ---------- Pantalla del campus ----------
 function vCampus() {
-  if (!campusOn()) return head('Campus virtual') + '<div class="panel empty">El campus virtual no está activo en el colegio.</div>';
+  if (!campusOn()) return head(esc(nomCampus())) + '<div class="panel empty">El campus virtual no está activo en el colegio.</div>';
   return isFam() ? vCampusFam() : vCampusStaff();
 }
 function estadoItemFam(i) {
@@ -5172,14 +5172,14 @@ function itemFamHTML(i, conAsig) {
 }
 function vCampusFam() {
   const e = est(propio()), g = grupo(e?.grupo_id);
-  if (!e || !g) return head('Campus virtual') + '<div class="panel empty">El estudiante aún no tiene curso asignado.</div>';
-  if (!campusGrado(g)) return head('Campus virtual') + `<div class="panel empty">El campus virtual todavía no está activo para ${esc(gradoTxt(g.grado))}.</div>`;
+  if (!e || !g) return head(esc(nomCampus())) + '<div class="panel empty">El estudiante aún no tiene curso asignado.</div>';
+  if (!campusGrado(g)) return head(esc(nomCampus())) + `<div class="panel empty">El campus virtual todavía no está activo para ${esc(gradoTxt(g.grado))}.</div>`;
   const asIds = [...new Set(CAM.uns.map(u => u.asignatura_id))], as = asigsDe(g).filter(a => asIds.includes(a.id));
   if (!sel.cfa || !as.find(a => a.id === sel.cfa)) sel.cfa = 'todas';
   const pend = CAM.pend.filter(i => !vencido(i)), clases = CAM.its.filter(i => i.tipo === 'clase' && i.fecha && new Date(i.fecha) > new Date(Date.now() - 2 * 3600e3)).sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
   const uns = CAM.uns.filter(u => u.periodo === +sel.cp && (sel.cfa === 'todas' || u.asignatura_id === sel.cfa));
   const quien = isEst() ? 'usted' : esc(e.nombres);
-  return head(isEst() ? `Mi campus virtual` : `Campus virtual de ${esc(e.nombres)}`, `${esc(g.nombre)} · Clases, recursos, tareas y evaluaciones de cada asignatura.`) + avisoCuota() +
+  return head(isEst() ? (S.k.campus_nombre ? esc(nomCampus()) : `Mi campus virtual`) : `${esc(nomCampus())} de ${esc(e.nombres)}`, `${esc(g.nombre)} · Clases, recursos, tareas y evaluaciones de cada asignatura.`) + bannerCampus() + avisoCuota() +
     (gemasOn() ? `<div class="note gem-note">💎 Cada vez que ${quien} entra, abre un recurso, entrega una tarea o responde un cuestionario gana gemas. <button class="linkbtn" type="button" onclick="go('gemas')">Ver gemas y top del curso</button></div>` : '') +
     `<div class="cols"><section class="panel"><h2>Pendientes${pend.length ? ` (${pend.length})` : ''}</h2>${pend.length ? `<ul class="list cam-list">${pend.slice(0, 6).map(i => itemFamHTML(i, true)).join('')}</ul>` : '<p class="muted">¡Al día! No hay tareas ni cuestionarios por hacer.</p>'}</section>
       <section class="panel"><h2>Próximas clases en vivo</h2>${clases.length ? `<ul class="list cam-list">${clases.map(i => itemFamHTML(i, true)).join('')}</ul>` : '<p class="muted">No hay clases en vivo programadas.</p>'}</section></div>
@@ -5289,11 +5289,11 @@ async function enviarCuestionario() {
 // ---------- Campus del docente y directivos ----------
 function vCampusStaff() {
   const gs = gruposVis().filter(campusGrado);
-  if (!gs.length) return head('Campus virtual') + `<div class="panel empty">${isDir() ? 'El campus está activo, pero ningún curso está en los grados habilitados. Revíselo en Parametrización › Campus y gemas.' : 'Ninguno de sus cursos tiene el campus virtual activo.'}</div>`;
+  if (!gs.length) return head(esc(nomCampus())) + `<div class="panel empty">${isDir() ? 'El campus está activo, pero ningún curso está en los grados habilitados. Revíselo en Parametrización › Campus y gemas.' : 'Ninguno de sus cursos tiene el campus virtual activo.'}</div>`;
   const g = grupo(sel.cg), as = asigsVis(g), a = as.find(x => x.id === sel.ca);
   const edita = isDir() || (isDoc() && S.misGrupos.includes(g.id) && (!S.misAsig[g.id] || S.misAsig[g.id].includes(sel.ca)));
   const uns = CAM.uns.filter(u => u.periodo === +sel.cp), nEst = estsDe(g.id).length;
-  return head('Campus virtual', 'Arme cada unidad con recursos, videos, clases en vivo, tareas y cuestionarios. Las calificaciones de tareas y cuestionarios pasan solas a Calificaciones como actividades del periodo.') +
+  return head(esc(nomCampus()), 'Arme cada unidad con recursos, videos, clases en vivo, tareas y cuestionarios. Las calificaciones de tareas y cuestionarios pasan solas a Calificaciones como actividades del periodo.') +
     `<div class="panel"><div class="toolbar"><label class="field"><span>Curso</span><select onchange="campusSel('cg',this.value)">${gs.map(x => opt(x.id, x.nombre, sel.cg)).join('')}</select></label>
       <label class="field"><span>${g.nivel === 'preescolar' ? 'Dimensión' : 'Asignatura'}</span><select onchange="campusSel('ca',this.value)">${as.map(x => opt(x.id, x.nombre, sel.ca)).join('')}</select></label>
       <label class="field"><span>Periodo</span><select onchange="sel.cp=+this.value;render()">${perOpts(sel.cp, grupo(sel.cg))}</select></label>
@@ -5897,18 +5897,27 @@ async function prepCampusInicio() {
     CAM.gem = await q(db.rpc('gemas_resumen', { p_est: e.id })).catch(() => null);
   }
 }
+// v0.45.0: cada colegio le pone su propio nombre e imagen al campus (ej. «Akademy» en el Anglocolombiano)
+const nomCampus = () => S?.k?.campus_nombre || 'Campus virtual';
+const bannerCampus = () => S?.k?.campus_banner ? `<img class="banner-campus" src="${imgSrc(S.k.campus_banner)}" alt="${esc(nomCampus())}">` : '';
 // ---------- Parametrización: campus y gemas ----------
 function paramCampus() {
   const k = S.k, r = isDir(), dis = r ? '' : 'disabled', grados = GRADOS_TODOS_FN(), sg = k.campus_grados || [];
   return `<div class="panel"><h2>Campus virtual</h2><p class="muted">Cada docente arma sus unidades con recursos, videos, clases en vivo, tareas y cuestionarios. Los estudiantes y sus familias entran desde Colegio-IA; quien tiene pagos pendientes no puede usarlo.</p>
     <label class="chk"><input type="checkbox" id="cAct" ${k.campus_activo ? 'checked' : ''} ${dis}> Campus virtual activo</label>
+    <div class="formgrid" style="margin-top:10px">${fIn('cNom', 'Nombre del campus (como lo ven estudiantes y familias)', k.campus_nombre || '', `maxlength="40" placeholder="Campus virtual" ${dis}`)}
+      <label class="field full"><span>Imagen del campus (encabezado). Se guarda liviana</span>${k.campus_banner ? `<img class="banner-campus" id="cBanPrev" src="${imgSrc(k.campus_banner)}" alt="">` : ''}<input type="file" id="cBan" accept="image/*" onchange="previaImg(this,'cBanPrev')" ${dis}></label>
+      ${k.campus_banner && r ? '<label class="chk full"><input type="checkbox" id="cSinBan"> Quitar la imagen</label>' : ''}</div>
     <p style="margin:12px 0 4px"><strong>Grados con campus</strong> <span class="muted">(si no marca ninguno, funciona en todos)</span></p>
     <div class="cuotas">${grados.map(g => `<label class="chk"><input type="checkbox" class="cGr" value="${g}" ${sg.includes(g) ? 'checked' : ''} ${dis}> ${gradoEtq(g)}</label>`).join('')}</div>
     <label class="chk" style="margin-top:12px"><input type="checkbox" id="cGem" ${k.gemas_activas !== false ? 'checked' : ''} ${dis}> Gemas, rangos y top del curso (gamificación)</label>
     ${r ? '<div class="toolbar guardar-fijo"><button class="btn" type="button" onclick="guardarCampusCfg()">Guardar</button></div>' : ''}</div>`;
 }
 async function guardarCampusCfg() {
-  await guardarColegio({ campus_activo: $('#cAct').checked, campus_grados: [...document.querySelectorAll('.cGr:checked')].map(x => +x.value), gemas_activas: $('#cGem').checked }, 'Campus y gemas guardados');
+  const d = { campus_activo: $('#cAct').checked, campus_grados: [...document.querySelectorAll('.cGr:checked')].map(x => +x.value), gemas_activas: $('#cGem').checked, campus_nombre: vv('cNom').trim() || null };
+  const fb = $('#cBan')?.files[0];
+  if (fb) { d.campus_banner = await guard(() => leerImagen(fb, 1400)); if (!d.campus_banner) return; } else if ($('#cSinBan')?.checked) d.campus_banner = null;
+  await guardarColegio(d, 'Campus y gemas guardados');
   renderSide();
 }
 
