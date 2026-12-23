@@ -66,6 +66,7 @@ tbody tr:hover{background:var(--pen-soft)}
 .tag.piar{border-color:var(--pencil);color:var(--teal-d);background:var(--teal-soft)}
 .tag.t3{border-color:var(--red);color:var(--red)}
 .tag.t2{border-color:var(--amber);color:var(--amber)}
+.tag.t1{border-color:var(--wa);color:var(--wa)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .seg button{font:inherit;font-weight:700;border:0;background:var(--surface);color:var(--muted);padding:5px 11px;cursor:pointer;border-right:1px solid var(--line)}
 .seg button:last-child{border-right:0}
