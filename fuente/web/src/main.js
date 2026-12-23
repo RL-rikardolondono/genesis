@@ -3708,6 +3708,7 @@ async function subirFotoEstModal(eid, input) {
 }
 
 /* ---------- Cronograma del colegio ---------- */
+const FECHAS_ESP = [['03-22', 'Día Mundial del Agua'], ['04-22', 'Día de la Tierra']];
 async function prepCronograma() { await cargarComs(); }
 function eventosCrono() {
   const items = [], vis = isFam() ? comsMios() : (S.coms || []).filter(c => isDir() || isTes() || c.destino === 'todos' || gruposVis().some(g => g.id === c.grupo_id || g.id === est(c.estudiante_id)?.grupo_id));
@@ -3717,6 +3718,9 @@ function eventosCrono() {
     if (p.fin) items.push({ f: p.fin, t: `Termina el periodo ${p.n}${l}`, tipo: 'Académico' });
     if (p.cierre && !isFam()) items.push({ f: p.cierre, t: `Cierre de calificaciones del periodo ${p.n}${l}`, tipo: 'Académico' });
   }));
+  // Fechas especiales que aparecen solas cada año (pedido del señor, 23 dic 2026)
+  const an = S?.k?.anio || new Date().getFullYear();
+  FECHAS_ESP.forEach(([md, t]) => items.push({ f: `${an}-${md}`, t, tipo: 'Fecha especial' }));
   return items.sort((a, b) => a.f.localeCompare(b.f) || (a.hora || '').localeCompare(b.hora || ''));
 }
 function vCronograma() {
@@ -3725,7 +3729,7 @@ function vCronograma() {
   return head('Cronograma', 'Fechas importantes del año: eventos, citaciones, reuniones y periodos académicos.', puedeComunicar() ? `<button class="btn" type="button" onclick="formComunicado('Evento', true)">Nuevo evento</button>` : '') +
     `<div class="panel"><label class="chk"><input type="checkbox" ${sel.cpas ? 'checked' : ''} onchange="sel.cpas=this.checked;render()"> Mostrar también las fechas pasadas</label>
     ${Object.keys(meses).length ? Object.entries(meses).map(([m, xs]) => `<h2 style="margin-top:16px">${(t => t[0].toUpperCase() + t.slice(1))(new Date(m + '-15T12:00:00').toLocaleDateString('es-CO', { month: 'long', year: 'numeric' }))}</h2>
-      <ul class="list crono">${xs.map(x => `<li class="${x.f < h ? 'dim' : ''}"><span class="crono-f"><strong>${new Date(x.f + 'T12:00:00').getDate()}</strong>${DIAS_SEM[isoDow(x.f)].slice(0, 3)}</span><div><strong>${esc(x.t)}</strong> <span class="tag ${x.tipo === 'Citación' ? 't3' : x.tipo === 'Evento' ? 't2' : ''}">${esc(x.tipo)}</span><br><span class="muted">${x.hora ? x.hora : ''}${x.d ? (x.hora ? ' · ' : '') + esc(x.d) : ''}</span>${x.id && x.mio && !isFam() ? `<br><button class="linkbtn" type="button" onclick="formEditarEvento('${x.id}')">Editar</button> · <button class="linkbtn" type="button" onclick="borrarComunicado('${x.id}')">Eliminar</button>` : ''}</div></li>`).join('')}</ul>`).join('')
+      <ul class="list crono">${xs.map(x => `<li class="${x.f < h ? 'dim' : ''}"><span class="crono-f"><strong>${new Date(x.f + 'T12:00:00').getDate()}</strong>${DIAS_SEM[isoDow(x.f)].slice(0, 3)}</span><div><strong>${esc(x.t)}</strong> <span class="tag ${x.tipo === 'Citación' ? 't3' : x.tipo === 'Evento' ? 't2' : x.tipo === 'Fecha especial' ? 't1' : ''}">${esc(x.tipo)}</span><br><span class="muted">${x.hora ? x.hora : ''}${x.d ? (x.hora ? ' · ' : '') + esc(x.d) : ''}</span>${x.id && x.mio && !isFam() ? `<br><button class="linkbtn" type="button" onclick="formEditarEvento('${x.id}')">Editar</button> · <button class="linkbtn" type="button" onclick="borrarComunicado('${x.id}')">Eliminar</button>` : ''}</div></li>`).join('')}</ul>`).join('')
       : '<p class="empty">No hay fechas próximas. Los eventos y citaciones con fecha aparecen aquí automáticamente.</p>'}</div>`;
 }
 
