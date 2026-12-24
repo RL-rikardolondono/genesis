@@ -351,7 +351,7 @@ function perdidas(eid) { const g = grupo(est(eid).grupo_id); if (!g || g.nivel =
    ===================================================================== */
 // v0.36 (seguridad): la fila del colegio se lee solo con las columnas que cualquier miembro puede ver (SQL 050: permisos por columna);
 // lo reservado (permisos, firma, llave de Bold, código de admisiones, plan y fechas de pago) llega por colegio_privado según el cargo
-const COLS_K = 'id,nombre,nit,dane,resolucion,ciudad,direccion,telefono,rector_nombre,secretaria_nombre,anio,periodo_actual,max_perdidas,periodos,escala,activo,creado_en,web,lema,logo,dia_limite_pago,politica_datos,asistencia_por_clase,demo,restringir_morosos,pago_efectivo,pago_efectivo_texto,pago_llave,pago_llave_valor,pago_llave_titular,pago_bold,pago_bold_url,red_facebook,red_instagram,red_youtube,red_tiktok,tienda_activa,tienda_texto,atencion,campus_activo,campus_grados,gemas_activas,pago_bold_auto,cierre_inactividad,horario_cfg,doc_precios,contrato_cfg,periodos_ciclos,periodo_actual_ciclos,admisiones_abiertas,admision_anio,admision_grados,admision_texto,matricula_linea,matricula_anio,matricula_hasta,grados_cfg,restringir_estudiante,titulo_rector,campus_nombre,campus_banner';
+const COLS_K = 'id,nombre,nit,dane,resolucion,ciudad,direccion,telefono,rector_nombre,secretaria_nombre,anio,periodo_actual,max_perdidas,periodos,escala,activo,creado_en,web,lema,logo,dia_limite_pago,politica_datos,asistencia_por_clase,demo,restringir_morosos,pago_efectivo,pago_efectivo_texto,pago_llave,pago_llave_valor,pago_llave_titular,pago_bold,pago_bold_url,red_facebook,red_instagram,red_youtube,red_tiktok,tienda_activa,tienda_texto,atencion,campus_activo,campus_grados,gemas_activas,pago_bold_auto,cierre_inactividad,horario_cfg,doc_precios,contrato_cfg,periodos_ciclos,periodo_actual_ciclos,admisiones_abiertas,admision_anio,admision_grados,admision_texto,matricula_linea,matricula_anio,matricula_hasta,grados_cfg,restringir_estudiante,titulo_rector,campus_nombre,campus_banner,campus_desde,aviso_emergente';
 async function leerColegio(id) {
   const [k, pr] = await Promise.all([q(db.from('colegios').select(COLS_K).eq('id', id).single()), opc(q(db.rpc('colegio_privado', { p_colegio: id })), 'la configuración reservada del colegio', {})]);
   if (!k?.id) return null;   // v0.43.3: sin la fila del colegio no se arma un colegio a medias
@@ -398,6 +398,7 @@ async function cargarColegio(intento = 0) {
   S.estado = await q(db.rpc('estado_colegio', { p_colegio: c })).catch(() => null);
   if (isFam()) { await cargarComs().catch(() => {}); S.fam = await q(db.rpc('mi_situacion_familia', { p_colegio: c })).catch(() => []); }
   if (isFam() || atiende() || manejaPagos()) await cargarNovedades();
+  mostrarAvisoEmergente();
 }
 async function cargarGrupo(gid, force) {
   if (!gid || (S.loadedG.has(gid) && !force)) return;
@@ -989,7 +990,7 @@ function vInicio() {
   if (isFam() && !alDia()) return hola(`${saludo()}, ${esc(primero(ctx.nombre))}`, esc(S.k.nombre)) + avisoRestringido() + redesHTML();
   if (isDir()) {
     const r = resumen || {}; const pct = r.esperadas ? Math.round(r.registradas / r.esperadas * 100) : 0;
-    return hola(`${saludo()}, ${esc(primero(ctx.nombre))}`, `${esc(S.k.nombre)}. Año lectivo ${S.k.anio}, periodo ${pa} en curso.`) + avisoPeriodoInicio() +
+    return hola(`${saludo()}, ${esc(primero(ctx.nombre))}`, `${esc(S.k.nombre)}. Año lectivo ${S.k.anio}, periodo ${pa} en curso.`) + avisoPeriodoInicio() + avisoSinPlan() +
       (veAdm() ? `<button class="mat-ini" type="button" onclick="go('matriculas')"><span class="mat-ico" aria-hidden="true">📋</span><span><strong>Matrículas ${anMat()}</strong><small>Antiguos, nuevos, costos, contratos y cierre de año</small></span><span aria-hidden="true">›</span></button>` : '') +
       `<div class="stats">
         <div class="stat"><div class="n">${nf(r.activos ?? 0)}</div><div class="l">Estudiantes activos</div></div>
@@ -2293,6 +2294,12 @@ function porAprobarHTML() {
   const doc = isDoc() ? `${P.clases?.length ? `<section class="panel"><h2>Clases de hoy</h2><ul class="list">${P.clases.map(h => `<li>${h.hora ? esc(h.hora) + ' · ' : ''}${esc(nomAsig(h.asignatura_id))} · ${esc(grupo(h.grupo_id)?.nombre || '')}</li>`).join('')}</ul></section>` : ''}${P.corAt?.length ? `<section class="panel"><h2>Coordinación atendió sus solicitudes</h2><ul class="list">${P.corAt.map(x => `<li>${esc(nomAsig(x.asignatura_id))} · ${esc(grupo(x.grupo_id)?.nombre || '')} · periodo ${x.periodo}: atendida por ${esc(x.atendida_nombre || 'coordinación')} el ${fmtF(x.atendida_en)}</li>`).join('')}</ul></section>` : ''}` : '';
   const sit = P.sit?.length ? `<section class="panel"><h2>Convivencia: situaciones Tipo II y III (últimos 7 días)</h2><ul class="list">${P.sit.map(x => `<li>${fmtF(x.fecha)} · <strong>${esc(est(x.estudiante_id) ? nom(est(x.estudiante_id)) : '')}</strong> · ${esc(x.situacion)} <button class="linkbtn" type="button" onclick="sel.oe='${x.estudiante_id}';go('observador')">Ver observador</button></li>`).join('')}</ul><p class="muted">La Ley 1620 de 2013 pide activar la ruta de atención integral del comité de convivencia.</p></section>` : '';
   return sit + (it.length ? `<section class="panel"><h2>Esperan su aprobación</h2><ul class="list">${it.join('')}</ul></section>` : '') + doc;
+}
+// v0.46.0: cursos sin asignaturas o dimensiones en el plan de estudios (sin ellas no se pueden crear unidades del campus ni calificar)
+function avisoSinPlan() {
+  if (!isDir()) return '';
+  const l = (S.grupos || []).filter(g => !asigsDe(g).length);
+  return l.length ? `<div class="note bloqueo"><strong>${l.length === 1 ? 'Un curso no tiene' : l.length + ' cursos no tienen'} ${l.every(g => g.nivel === 'preescolar') ? 'dimensiones' : 'asignaturas o dimensiones'} en el plan de estudios:</strong> ${l.map(g => esc(g.nombre)).join(', ')}. Sin ellas no se pueden crear unidades del campus ni registrar calificaciones. <button class="btn sm" type="button" onclick="irPtab('plan')">Completar el plan de estudios</button></div>` : '';
 }
 // v0.29: si por las fechas ya corresponde otro periodo, la rectoría lo ve en el inicio y lo cambia con un clic
 function avisoPeriodoInicio() {
@@ -5171,13 +5178,14 @@ function itemFamHTML(i, conAsig) {
   const [ico, tl] = TIPO_IT[i.tipo], u = CAM.uns.find(x => x.id === i.unidad_id), a = S.asigs.find(x => x.id === u?.asignatura_id);
   const meta = [conAsig && a ? esc(a.nombre) : '', tl, i.fecha ? (i.tipo === 'clase' ? 'Clase: ' : 'Hasta: ') + fechaHoraTxt(i.fecha) : ''].filter(Boolean).join(' · ');
   const btn = isAcud() && ['tarea', 'cuestionario'].includes(i.tipo) ? 'Ver estado' : i.tipo === 'tarea' ? 'Ver tarea' : i.tipo === 'cuestionario' ? (CAM.ent[i.id] ? 'Ver resultado' : 'Responder') : i.tipo === 'clase' ? 'Entrar a la clase' : i.tipo === 'juego' ? 'Jugar' : 'Abrir';
-  return `<li class="cam-it"><span class="cam-ico" aria-hidden="true">${ico}</span><div class="cam-tx"><strong>${esc(i.titulo)}</strong><br><span class="muted">${meta}</span></div>
+  return `<li class="cam-it${colorIt(i)}"><span class="cam-ico" aria-hidden="true">${ico}</span><div class="cam-tx"><strong>${esc(i.titulo)}</strong><br><span class="muted">${meta}</span></div>
     <div class="cam-ac">${estadoItemFam(i)}<button class="btn sm" type="button" onclick="abrirItem('${i.id}')">${btn}</button></div></li>`;
 }
 function vCampusFam() {
   const e = est(propio()), g = grupo(e?.grupo_id);
   if (!e || !g) return head(esc(nomCampus())) + '<div class="panel empty">El estudiante aún no tiene curso asignado.</div>';
   if (!campusGrado(g)) return head(esc(nomCampus())) + `<div class="panel empty">El campus virtual todavía no está activo para ${esc(gradoTxt(g.grado))}.</div>`;
+  if (S.k.campus_desde && hoy() < S.k.campus_desde) return head(esc(nomCampus())) + bannerCampus() + `<div class="panel"><h2>${esc(nomCampus())} abre el ${fechaLarga(S.k.campus_desde)}</h2><p>Ese día ${isEst() ? 'encontrará' : `${esc(e.nombres)} encontrará`} aquí sus clases, recursos, tareas y juegos. Por ahora no tiene que hacer nada más.</p></div>`;
   const asIds = [...new Set(CAM.uns.map(u => u.asignatura_id))], as = asigsDe(g).filter(a => asIds.includes(a.id));
   if (!sel.cfa || !as.find(a => a.id === sel.cfa)) sel.cfa = 'todas';
   const pend = CAM.pend.filter(i => !vencido(i)), clases = CAM.its.filter(i => i.tipo === 'clase' && i.fecha && new Date(i.fecha) > new Date(Date.now() - 2 * 3600e3)).sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -5198,6 +5206,9 @@ function vCampusFam() {
           ${its.length ? `<ul class="list cam-list">${its.map(i => itemFamHTML(i)).join('')}</ul>` : '<p class="muted">Esta unidad aún no tiene contenidos.</p>'}</section>`; }).join('')
       : `<p class="empty">No hay unidades publicadas en el periodo ${sel.cp}${sel.cfa !== 'todas' ? ' para esta asignatura' : ''}.</p>`}</div>`;
 }
+// v0.46.0: color para destacar un contenido (borde de color en la lista del campus)
+const COLORES_IT = [['', 'Sin color'], ['azul', 'Azul'], ['verde', 'Verde'], ['naranja', 'Naranja'], ['rojo', 'Rojo (importante)'], ['morado', 'Morado']];
+const colorIt = i => i?.color ? ` it-${i.color}` : '';
 // Temas de color del campus: cada estudiante escoge el suyo (se recuerda en este dispositivo)
 const TEMAS = [['', 'Colegio'], ['rosa', 'Rosado'], ['morado', 'Morado'], ['verde', 'Verde'], ['naranja', 'Naranja'], ['noche', 'Oscuro']];
 function temaSelector() { const t = store.get('tema') || ''; return isEst() ? `<label class="field"><span>Color de mi campus</span><select onchange="ponerTema(this.value)">${TEMAS.map(([v, l]) => opt(v, l, t)).join('')}</select></label>` : ''; }
@@ -5298,6 +5309,7 @@ function vCampusStaff() {
   const edita = isDir() || (isDoc() && S.misGrupos.includes(g.id) && (!S.misAsig[g.id] || S.misAsig[g.id].includes(sel.ca)));
   const uns = CAM.uns.filter(u => u.periodo === +sel.cp), nEst = estsDe(g.id).length;
   return head(esc(nomCampus()), 'Arme cada unidad con recursos, videos, clases en vivo, tareas y cuestionarios. Las calificaciones de tareas y cuestionarios pasan solas a Calificaciones como actividades del periodo.') +
+    (S.k.campus_desde && hoy() < S.k.campus_desde ? `<div class="note">Estudiantes y familias verán ${esc(nomCampus())} desde el <strong>${fechaLarga(S.k.campus_desde)}</strong>. Mientras tanto puede ir cargando los contenidos.</div>` : '') +
     `<div class="panel"><div class="toolbar"><label class="field"><span>Curso</span><select onchange="campusSel('cg',this.value)">${gs.map(x => opt(x.id, x.nombre, sel.cg)).join('')}</select></label>
       <label class="field"><span>${g.nivel === 'preescolar' ? 'Dimensión' : 'Asignatura'}</span><select onchange="campusSel('ca',this.value)">${as.map(x => opt(x.id, x.nombre, sel.ca)).join('')}</select></label>
       <label class="field"><span>Periodo</span><select onchange="sel.cp=+this.value;render()">${perOpts(sel.cp, grupo(sel.cg))}</select></label>
@@ -5348,15 +5360,20 @@ async function reiniciarCurso() {
   if (r) { toast(`Curso reiniciado: ${r.entregas} entregas y ${r.vistos} registros borrados. Los contenidos quedaron intactos`); await guard(cargarCampusStaff); render(); }
 }
 async function copiarUnidad(uid) {
-  const u = CAM.uns.find(x => x.id === uid), gs = gruposVis().filter(g => g.id !== sel.cg && campusGrado(g) && asigsDe(g).some(a => a.id === sel.ca));
-  if (!gs.length) return toast('No hay otro curso con esta asignatura y el campus activo');
-  openModal('Copiar unidad a otro curso', `<p>Se copia "${esc(u.titulo)}" con sus contenidos y las preguntas de sus cuestionarios (sin entregas). Después revise las fechas.</p>
-    <div class="formgrid"><label class="field"><span>Curso</span><select id="cpG">${gs.map(g => opt(g.id, g.nombre)).join('')}</select></label><label class="field"><span>Periodo</span><select id="cpP">${perOpts(sel.cp, grupo(sel.cg))}</select></label></div>
-    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button><button class="btn" type="button" id="cpBtn" onclick="hacerCopiaUnidad('${uid}')">Copiar</button></div>`);
+  const u = CAM.uns.find(x => x.id === uid), gs = gruposVis().filter(g => campusGrado(g) && asigsDe(g).length);
+  if (!gs.length) return toast('No hay cursos con el campus activo y plan de estudios');
+  const g0 = gs.find(g => g.id !== sel.cg && asigsDe(g).some(a => a.id === sel.ca)) || grupo(sel.cg);
+  openModal('Copiar unidad', `<p>Se copia "${esc(u.titulo)}" con sus contenidos, juegos y las preguntas de sus cuestionarios (sin entregas). Puede copiarla a otro curso, a otra asignatura o a otro periodo. Después revise las fechas.</p>
+    <div class="formgrid"><label class="field"><span>Curso</span><select id="cpG" onchange="cpAsigs()">${gs.map(g => opt(g.id, g.nombre, g0.id)).join('')}</select></label>
+      <label class="field"><span>Asignatura o dimensión</span><select id="cpA"></select></label><label class="field"><span>Periodo</span><select id="cpP">${perOpts(sel.cp, grupo(sel.cg))}</select></label></div>
+    <div class="modal-foot"><button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button><button class="btn" type="button" id="cpBtn" onclick="hacerCopiaUnidad('${uid}')">Copiar</button></div>`); cpAsigs();
 }
+function cpAsigs() { const g = grupo(vv('cpG')), as = g ? asigsDe(g) : [], el = $('#cpA'); if (el) el.innerHTML = as.map(a => opt(a.id, a.nombre, as.some(x => x.id === sel.ca) ? sel.ca : as[0]?.id)).join(''); }
 async function hacerCopiaUnidad(uid) {
-  const r = await busy('#cpBtn', () => guard(() => q(db.rpc('campus_copiar_unidad', { p_unidad: uid, p_grupo: vv('cpG'), p_periodo: +vv('cpP') })), 'Unidad copiada. Revise las fechas de tareas y cuestionarios en el otro curso'));
-  if (r) closeModal();
+  if (!vv('cpA')) return toast('Ese curso no tiene asignaturas en el plan de estudios');
+  const mismo = vv('cpG') === sel.cg && vv('cpA') === sel.ca;
+  const r = await busy('#cpBtn', () => guard(() => q(db.rpc('campus_copiar_unidad', { p_unidad: uid, p_grupo: vv('cpG'), p_periodo: +vv('cpP'), p_asig: vv('cpA') })), 'Unidad copiada. Revise las fechas de tareas y cuestionarios'));
+  if (!r) return; closeModal(); if (mismo) { await guard(cargarCampusStaff); render(); }
 }
 function participantesHTML() {
   const l = CAM.part || [];
@@ -5378,11 +5395,11 @@ function calificadorHTML(g) {
 function unidadStaffHTML(u, edita, nEst) {
   const its = CAM.its.filter(i => i.unidad_id === u.id);
   return `<section class="cam-unidad">${u.banner ? `<img class="banner-u" src="${imgSrc(u.banner)}" alt="">` : ''}<div class="cam-uh"><h3>${esc(u.titulo)} ${u.visible ? '' : '<span class="tag">Oculta para los estudiantes</span>'}</h3>
-    ${edita ? `<div class="toolbar"><button class="btn sm" type="button" onclick="elegirTipo('${u.id}')">+ Agregar contenido</button><button class="btn ghost sm" type="button" onclick="formUnidad('${u.id}')">Editar unidad</button><button class="btn ghost sm" type="button" onclick="copiarUnidad('${u.id}')">Copiar a otro curso</button></div>` : ''}</div>
+    ${edita ? `<div class="toolbar"><button class="btn sm" type="button" onclick="elegirTipo('${u.id}')">+ Agregar contenido</button><button class="btn ghost sm" type="button" onclick="formUnidad('${u.id}')">Editar unidad</button><button class="btn ghost sm" type="button" onclick="copiarUnidad('${u.id}')">Copiar</button></div>` : ''}</div>
     ${u.descripcion ? `<p class="muted txt-cam">${textoRico(u.descripcion)}</p>` : ''}
     ${its.length ? `<ul class="list cam-list">${its.map(i => { const [ico, tl] = TIPO_IT[i.tipo], c = CAM.cnt[i.id] || { ent: 0, cal: 0, vis: 0 };
       const cuenta = i.tipo === 'tarea' ? `Entregas: ${c.ent} de ${nEst} · Calificadas: ${c.cal}` : i.tipo === 'cuestionario' ? `${pl(i.n_preg, 'pregunta', 'preguntas')} · Respondieron: ${c.ent} de ${nEst} · Los estudiantes ven su nota: ${({ cierre: 'después del cierre', intento: 'al terminar', nunca: 'nunca' })[i.ver_nota || 'cierre']}` : `Lo abrieron: ${c.vis} de ${nEst}${i.tipo === 'clase' && !i.url ? ' · <span class="err" style="font-weight:400">Falta el enlace de la clase</span>' : ''}`;
-      return `<li class="cam-it"><span class="cam-ico" aria-hidden="true">${ico}</span><div class="cam-tx"><strong>${esc(i.titulo)}</strong> ${i.visible ? '' : '<span class="tag">Oculto</span>'} ${i.calificable ? '<span class="tag piar">Cuenta para calificaciones</span>' : ''}
+      return `<li class="cam-it${colorIt(i)}"><span class="cam-ico" aria-hidden="true">${ico}</span><div class="cam-tx"><strong>${esc(i.titulo)}</strong> ${i.visible ? '' : '<span class="tag">Oculto</span>'} ${i.calificable ? '<span class="tag piar">Cuenta para calificaciones</span>' : ''}
         <br><span class="muted">${tl}${i.fecha ? ' · ' + (i.tipo === 'clase' ? 'Clase: ' : 'Hasta: ') + fechaHoraTxt(i.fecha) : ''} · ${cuenta}</span>${i.tipo === 'cuestionario' && !i.n_preg ? '<br><span class="err" style="font-weight:400">Sin preguntas: los estudiantes aún no pueden responder.</span>' : ''}</div>
         <div class="cam-ac">${i.tipo === 'cuestionario' && edita ? `<button class="btn sm" type="button" onclick="editorPreguntas('${i.id}')">Preguntas</button>` : ''}
           ${['tarea', 'cuestionario'].includes(i.tipo) ? `<button class="btn ${i.tipo === 'tarea' ? 'sm' : 'ghost sm'}" type="button" onclick="verEntregas('${i.id}')">${i.tipo === 'tarea' ? 'Entregas' : 'Resultados'}</button>` : ''}
@@ -5701,12 +5718,13 @@ function formItem(uid, tipo, id) {
     ${tipo === 'clase' ? '<p class="muted">Si todavía no tiene el enlace, guarde la clase y agréguelo después: los estudiantes verán "Enlace pendiente". Puede pegar la invitación completa de Zoom o Meet en la descripción.</p>' : ''}
     ${fTa('iTxt', tipo === 'tarea' || tipo === 'cuestionario' ? 'Instrucciones para el estudiante' : 'Descripción o texto (opcional)', i.texto, '')}
     ${cal ? `<label class="chk"><input type="checkbox" id="iCal" ${i.calificable ? 'checked' : ''}> Cuenta para calificaciones (crea una actividad del periodo ${sel.cp} en Calificaciones)</label><br>` : ''}
+    <label class="field"><span>Color para destacarlo (opcional)</span><select id="iCol">${COLORES_IT.map(([v, l]) => opt(v, l, i.color || '')).join('')}</select></label>
     <label class="chk"><input type="checkbox" id="iVis" ${i.visible ? 'checked' : ''}> Visible para los estudiantes</label>
     ${id && i.calificable ? '<p class="muted">Si quita "Cuenta para calificaciones", se borra su actividad en Calificaciones y se recalcula la calificación del periodo.</p>' : ''}
     <div class="modal-foot">${id ? `<button class="btn ghost" type="button" onclick="borrarItem('${id}')">Borrar</button>` : ''}<button class="btn ghost" type="button" onclick="closeModal()">Cancelar</button><button class="btn" type="button" id="iBtn" onclick="guardarItem('${uid}','${tipo}','${id || ''}')">${tipo === 'cuestionario' && !id ? 'Guardar y escribir preguntas' : 'Guardar'}</button></div>`);
 }
 async function guardarItem(uid, tipo, id) {
-  const d = { titulo: vv('iTit'), texto: vv('iTxt') || null, visible: $('#iVis').checked };
+  const d = { titulo: vv('iTit'), texto: vv('iTxt') || null, visible: $('#iVis').checked, color: vv('iCol') || null };
   if (d.titulo.length < 3) return toast('Escriba el título');
   const u = vv('iUrl');
   if (u) { d.url = normUrl(u); if (!d.url) return toast('El enlace no parece válido. Cópielo completo desde el navegador'); } else d.url = null;
@@ -5912,17 +5930,54 @@ function paramCampus() {
     <div class="formgrid" style="margin-top:10px">${fIn('cNom', 'Nombre del campus (como lo ven estudiantes y familias)', k.campus_nombre || '', `maxlength="40" placeholder="Campus virtual" ${dis}`)}
       <label class="field full"><span>Imagen del campus (encabezado). Se guarda liviana</span>${k.campus_banner ? `<img class="banner-campus" id="cBanPrev" src="${imgSrc(k.campus_banner)}" alt="">` : ''}<input type="file" id="cBan" accept="image/*" onchange="previaImg(this,'cBanPrev')" ${dis}></label>
       ${k.campus_banner && r ? '<label class="chk full"><input type="checkbox" id="cSinBan"> Quitar la imagen</label>' : ''}</div>
+    <div class="formgrid">${fIn('cDesde', 'Abre para estudiantes y familias el (opcional)', k.campus_desde || '', `type="date" ${dis}`)}</div>
+    <p class="muted" style="margin:2px 0 0">Antes de esa fecha, estudiantes y familias ven «abre el …»; docentes y directivos pueden ir cargando los contenidos. Vacío: abre de una vez.</p>
     <p style="margin:12px 0 4px"><strong>Grados con campus</strong> <span class="muted">(si no marca ninguno, funciona en todos)</span></p>
     <div class="cuotas">${grados.map(g => `<label class="chk"><input type="checkbox" class="cGr" value="${g}" ${sg.includes(g) ? 'checked' : ''} ${dis}> ${gradoEtq(g)}</label>`).join('')}</div>
     <label class="chk" style="margin-top:12px"><input type="checkbox" id="cGem" ${k.gemas_activas !== false ? 'checked' : ''} ${dis}> Gemas, rangos y top del curso (gamificación)</label>
-    ${r ? '<div class="toolbar guardar-fijo"><button class="btn" type="button" onclick="guardarCampusCfg()">Guardar</button></div>' : ''}</div>`;
+    ${r ? '<div class="toolbar guardar-fijo"><button class="btn" type="button" onclick="guardarCampusCfg()">Guardar</button></div>' : ''}</div>` + paramAviso();
 }
 async function guardarCampusCfg() {
-  const d = { campus_activo: $('#cAct').checked, campus_grados: [...document.querySelectorAll('.cGr:checked')].map(x => +x.value), gemas_activas: $('#cGem').checked, campus_nombre: vv('cNom').trim() || null };
+  const d = { campus_activo: $('#cAct').checked, campus_grados: [...document.querySelectorAll('.cGr:checked')].map(x => +x.value), gemas_activas: $('#cGem').checked, campus_nombre: vv('cNom').trim() || null, campus_desde: vv('cDesde') || null };
   const fb = $('#cBan')?.files[0];
   if (fb) { d.campus_banner = await guard(() => leerImagen(fb, 1400)); if (!d.campus_banner) return; } else if ($('#cSinBan')?.checked) d.campus_banner = null;
   await guardarColegio(d, 'Campus y gemas guardados');
   renderSide();
+}
+
+/* ---------- v0.46.0: aviso emergente (ventana grande al entrar, con fechas y público) ---------- */
+const AV_PUB = [['familias', 'Familias (acudientes)'], ['estudiantes', 'Estudiantes'], ['docentes', 'Docentes'], ['directivos', 'Directivos y administrativos']];
+function paramAviso() {
+  const a = S.k.aviso_emergente || {}, r = isDir(), dis = r ? '' : 'disabled', pub = a.publico || ['familias', 'estudiantes'];
+  return `<div class="panel"><h2>Aviso emergente</h2><p class="muted">Una ventana grande que aparece al entrar a Colegio-IA (una vez al día por persona) entre las fechas que elija. Sirve para el inicio de clases, una reunión de padres o un cambio importante.</p>
+    <label class="chk"><input type="checkbox" id="avAct" ${a.activo ? 'checked' : ''} ${dis}> Mostrar el aviso</label>
+    <div class="formgrid" style="margin-top:8px">${fIn('avTit', 'Título', a.titulo || '', `maxlength="80" placeholder="Ej.: ¡Bienvenidos al año escolar 2027!" ${dis}`)}${fIn('avDe', 'Desde', a.desde || '', `type="date" ${dis}`)}${fIn('avHa', 'Hasta', a.hasta || '', `type="date" ${dis}`)}</div>
+    ${fTa('avTxt', 'Mensaje (los enlaces se abren con un clic)', a.texto || '', 'Escriba el aviso. Puede pegar enlaces, cada uno en su línea.')}
+    <p style="margin:10px 0 4px"><strong>¿Quiénes lo ven?</strong></p><div class="cuotas">${AV_PUB.map(([v, l]) => `<label class="chk"><input type="checkbox" class="avPub" value="${v}" ${pub.includes(v) ? 'checked' : ''} ${dis}> ${l}</label>`).join('')}</div>
+    ${r ? `<div class="toolbar" style="margin-top:10px"><button class="btn ghost" type="button" onclick="verAvisoPrueba()">Ver cómo se ve</button><button class="btn" type="button" onclick="guardarAviso()">Guardar aviso</button></div>` : ''}</div>`;
+}
+function leerAvisoForm() { return { activo: $('#avAct').checked, titulo: vv('avTit').trim(), texto: vv('avTxt').trim(), desde: vv('avDe') || null, hasta: vv('avHa') || null, publico: [...document.querySelectorAll('.avPub:checked')].map(x => x.value) }; }
+async function guardarAviso() {
+  const a = leerAvisoForm();
+  if (a.activo) {
+    if (a.titulo.length < 3) return toast('Escriba el título del aviso');
+    if (!a.texto) return toast('Escriba el mensaje del aviso');
+    if (a.texto.length > 1500) return toast(`El mensaje es muy largo (${a.texto.length} letras; máximo 1.500)`);
+    if (!a.publico.length) return toast('Marque quiénes ven el aviso');
+    if (a.desde && a.hasta && a.hasta < a.desde) return toast('La fecha «Hasta» debe ser después de «Desde»');
+  }
+  a.v = Date.now();   // cada vez que se guarda, se vuelve a mostrar una vez
+  await guardarColegio({ aviso_emergente: a }, a.activo ? 'Aviso guardado: lo verán al entrar' : 'Aviso guardado (apagado)');
+}
+function avisoHTML(a) { return `<div class="aviso-em">${S.k.logo ? `<img class="aviso-logo" src="${imgSrc(S.k.logo)}" alt="">` : ''}<div class="aviso-txt">${textoRico(a.texto)}</div></div><div class="modal-foot"><button class="btn" type="button" onclick="closeModal()">Entendido</button></div>`; }
+function verAvisoPrueba() { const a = leerAvisoForm(); if (!a.titulo || !a.texto) return toast('Escriba el título y el mensaje'); openModal(a.titulo, avisoHTML(a)); }
+function publicoMio() { return isFam() ? (isEst() ? 'estudiantes' : 'familias') : isDoc() && !isDir() ? 'docentes' : 'directivos'; }
+function mostrarAvisoEmergente() {
+  const a = S.k?.aviso_emergente, h = hoy();
+  if (!a?.activo || !a.titulo || !a.texto || (a.desde && h < a.desde) || (a.hasta && h > a.hasta) || !(a.publico || []).includes(publicoMio())) return;
+  const k = `aviso:${S.k.id}:${a.v || 0}:${h}`;
+  try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch {}
+  setTimeout(() => { if ($('#modal')?.hidden !== false) openModal(a.titulo, avisoHTML(a)); }, 900);
 }
 
 /* =====================================================================
@@ -6055,14 +6110,15 @@ async function quitarBoldColegio() {
   S.k = await leerColegio(ctx.colegio_id); render();
 }
 // Familia: pagar las cuotas marcadas
-const ESTADO_ORDEN = { Pendiente: '<span class="tag t2">En verificación</span>', Aprobada: '<span class="tag ok-t">Pagado</span>', Rechazada: '<span class="tag t3">Rechazado por Bold</span>', 'Sin completar': '<span class="tag">Sin completar</span>', Duplicado: '<span class="tag t3">Pagado dos veces: el colegio le devolverá el dinero</span>' };
+const ESTADO_ORDEN = { Pendiente: '<span class="tag t2">En verificación</span>', Aprobada: '<span class="tag ok-t">Pagado</span>', Rechazada: '<span class="tag t3">Rechazado por Bold</span>', 'Sin completar': '<span class="tag">Sin completar</span>', Duplicado: '<span class="tag t3">Pagado dos veces: el colegio lo revisa y le abona o devuelve el valor</span>' };
 function bloqueBoldFam() {
   const cs = cuotasFam();
   return `<div class="medio medio-bold"><h3>En línea con Bold</h3><p class="muted">Tarjeta, PSE, Nequi o Bancolombia. El pago se registra solo: no necesita enviar comprobante.</p>
     ${cs.length ? `<div class="cuotas">${cs.map((x, i) => `<label class="chk"><input type="checkbox" class="bCuota" value="${i}" onchange="sumarBold()"${x.vencido ? ' checked' : ''}> ${esc(x.concepto)}${x.mes ? ' ' + MESES[x.mes] : ''} ${x.anioCobro || cuenta.anio} <span class="muted">${cop(x.saldo)}</span></label>`).join('')}</div>
       <p style="margin:10px 0 6px">Total a pagar: <strong id="bTot">${cop(cs.filter(x => x.vencido).reduce((a, x) => a + +x.saldo, 0))}</strong></p>
-      <button class="btn" type="button" id="bBtn" onclick="pagarBoldFam()">Pagar con Bold</button>` : '<p>No tiene cuotas pendientes.</p>'}
-    ${boldOrdenes.length ? `<h4 style="margin:14px 0 4px">Sus pagos en línea</h4><ul class="list">${boldOrdenes.slice(0, 5).map(o => `<li>${fechaHoraTxt(o.creado_en)} · ${cop(o.valor)} ${ESTADO_ORDEN[o.estado] || ''}${o.estado === 'Pendiente' ? '<br><span class="muted">Si Bold aprobó el pago, el colegio lo registra en minutos y le llega el recibo.</span>' : ''}${o.recibo ? ` · Recibo No. ${o.recibo}` : ''}</li>`).join('')}</ul>` : ''}</div>`;
+      <button class="btn" type="button" id="bBtn" onclick="pagarBoldFam()">Pagar con Bold</button>
+      <p class="muted" style="margin-top:6px"><strong>Si ya pagó, no pague de nuevo:</strong> el recibo aparece aquí en unos minutos. Si Nequi falla, use PSE o tarjeta.</p>` : '<p>No tiene cuotas pendientes.</p>'}
+    ${boldOrdenes.length ? `<h4 style="margin:14px 0 4px">Sus pagos en línea</h4><ul class="list">${boldOrdenes.slice(0, 5).map(o => `<li>${fechaHoraTxt(o.creado_en)} · ${cop(o.valor)} ${ESTADO_ORDEN[o.estado] || ''}${o.estado === 'Pendiente' ? '<br><span class="muted">Si Bold aprobó el pago, el colegio lo registra en minutos y le llega el recibo.</span>' : ''}${o.recibo ? ` · Recibo No. ${o.recibo}` : ''}${+o.abonado > 0 ? `<br><span class="muted">Ya estaba pagado: ${cop(o.abonado)} se abonaron a sus siguientes cuotas.</span>` : ''}</li>`).join('')}</ul>` : ''}</div>`;
 }
 const marcadasBold = () => [...document.querySelectorAll('.bCuota:checked')].map(c => cuotasFam()[+c.value]).filter(Boolean);
 function sumarBold() { const t = $('#bTot'); if (t) t.textContent = cop(marcadasBold().reduce((a, x) => a + +x.saldo, 0)); }
@@ -6077,7 +6133,7 @@ async function pagarBoldFam() {
     } catch { toast('No se pudo abrir el pago con Bold. Intente de nuevo o use otro medio de pago.'); }
   });
 }
-async function cargarOrdenesFam() { boldOrdenes = S.k.pago_bold_auto ? await q(db.from('bold_ordenes').select('orden,valor,estado,creado_en,recibo').eq('estudiante_id', propio()).order('creado_en', { ascending: false }).limit(10)).catch(() => []) : []; }
+async function cargarOrdenesFam() { boldOrdenes = S.k.pago_bold_auto ? await q(db.from('bold_ordenes').select('orden,valor,estado,creado_en,recibo,abonado').eq('estudiante_id', propio()).order('creado_en', { ascending: false }).limit(10)).catch(() => []) : []; }
 // Tesorería, secretaría y rectoría: la app consulta a Bold las órdenes pendientes y registra las aprobadas
 async function verificarBold(forzar) {
   if (!manejaPagos() || !S.k?.pago_bold_auto || !S.k.bold_llave_id) return 0;
@@ -6148,6 +6204,7 @@ Object.assign(window, { formBoldColegio, guardarBoldColegio, quitarBoldColegio, 
   imprimirCartera, guardarMediosPago, cambiarAnioCartera, cambiarPerfilDemo, pagarSuscripcion, pagarBoldSusc, copiarTexto, reciboSusc, revisarCompPlat, decidirCompPlat, formPagadoHasta, guardarPagadoHasta, guardarCfgPlat, abrirPiar, guardarPiar, piarHTML, formRetiro,
 });
 Object.assign(window, { marcarPiar, guardarMarcaPiar, calcularHoras, imprimirHorario, bancoPreguntas, ponerTema, toast, dlgFin, previaImg, conFecha, fhTxt, guardarPermisos, permisosDefecto, pedirCambioAut, resolverCambioAut, campusTab, formCurso, guardarCurso, reiniciarCurso, copiarUnidad, hacerCopiaUnidad });
+Object.assign(window, { cpAsigs, guardarAviso, verAvisoPrueba });   // v0.46.0
 Object.assign(window, { flashOk, admNombreColegio, cargarRet });   // v0.34
 Object.assign(window, { matricularAnt, matAntiguos, matNuevo, guardarNuevoSig, verComoEst, entrarVista, salirVista });   // v0.40–0.42
 resetS();
@@ -7146,11 +7203,17 @@ async function cargarAdmision() {
   box.innerHTML = admisionHTML();
 }
 let admVisto = false;
+const ADM_SIGUE = {
+  Recibida: 'El colegio revisa su solicitud y le avisa por correo la fecha de la entrevista. Por ahora no tiene que hacer nada más.',
+  Entrevista: 'Asista a la entrevista en la fecha indicada, con el aspirante y su documento de identidad. Después el colegio le avisa la respuesta por correo.',
+  Admitida: 'El colegio le avisará por correo cómo hacer la matrícula. No tiene que volver a llenar la solicitud.',
+};
 function admMiasHTML(l, conColegio) {
   if (!l?.length) return '';
   return `<div class="panel adm-mias"><h3>Sus solicitudes</h3><ul class="list">${l.map(a => `<li><strong>${esc(a.nombre)}</strong> · ${esc(gradoTxt(a.grado))} ${a.anio}${conColegio ? ` · ${esc(a.colegio)}` : ''}<br>${admChip(a.estado)} <span class="muted">enviada el ${fmtF(a.creado_en)}</span>
     ${a.entrevista && a.estado === 'Entrevista' ? `<br>Entrevista: <strong>${esc(fhTxt2(a.entrevista))}</strong>` : ''}${a.mensaje ? `<br><span>Mensaje del colegio: ${esc(a.mensaje)}</span>` : ''}
     ${a.estado === 'Matriculada' ? '<br><span class="ok">¡Bienvenidos! Ya puede entrar a Colegio-IA como acudiente.</span>' : ''}
+    ${ADM_SIGUE[a.estado] ? `<div class="note" style="margin:6px 0 0"><strong>¿Qué sigue?</strong> ${ADM_SIGUE[a.estado]}</div>` : ''}
     ${['Recibida', 'Entrevista', 'Admitida'].includes(a.estado) ? `<br><button class="linkbtn" type="button" onclick="retirarAdmision('${a.id}')">Retirar esta solicitud</button>` : ''}</li>`).join('')}</ul></div>`;
 }
 function admisionHTML() {
@@ -7415,7 +7478,8 @@ function vMlFam() {
         <label class="chk"><input type="checkbox" id="mlAcepto"> Me comprometo a firmar en el colegio el contrato de matrícula, la carta de instrucciones y el pagaré.</label>
         <div class="toolbar"><button class="btn" type="button" onclick="aceptarMlContrato()">Registrar compromiso</button></div>`) +
     paso(3, 'Pago y confirmación del colegio', s === 'Confirmada', `<p>${s === 'Confirmada' ? 'El colegio confirmó la matrícula.' : m?.contrato_en ? 'Listo: la secretaría revisará y confirmará la matrícula.' : 'Cuando termine los pasos 1 y 2, la secretaría confirma la matrícula.'}
-      Pague la matrícula en <button class="linkbtn" type="button" onclick="go('cuenta')">Estado de cuenta</button>.</p>`);
+      Pague la matrícula en <button class="linkbtn" type="button" onclick="go('cuenta')">Estado de cuenta</button>.</p>`) +
+    (m?.contrato_en && s !== 'Confirmada' ? `<div class="note"><strong>¿Qué sigue?</strong> Ya hizo todo lo que se hace en línea. Falta: 1) pagar la matrícula en <button class="linkbtn" type="button" onclick="go('cuenta')">Estado de cuenta</button>, si aún no lo ha hecho; 2) ir al colegio a firmar el contrato, la carta de instrucciones y el pagaré. Después la secretaría confirma la matrícula y usted lo verá aquí. No tiene que hacer nada más en la app.</div>` : '');
 }
 async function guardarMlDatos() {
   const v = id => ($('#' + id)?.value || '').trim();
