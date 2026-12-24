@@ -749,3 +749,8 @@ tr.ok-flash > td:first-child::after{content:" ✓";color:#13599C;font-weight:700
 .txt-cam .img-cam{display:block;max-width:100%;max-height:420px;border-radius:10px;margin:8px 0;object-fit:contain}
 /* v0.45.0 · imagen propia del campus de cada colegio */
 .banner-campus{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:14px;margin:0 0 14px}
+/* v0.46.0: contenidos destacados con color y aviso emergente */
+.cam-it.it-azul{border-left:5px solid #1866B0;padding-left:8px}.cam-it.it-verde{border-left:5px solid #1F8A4C;padding-left:8px}
+.cam-it.it-naranja{border-left:5px solid #D35400;padding-left:8px}.cam-it.it-rojo{border-left:5px solid #C0392B;padding-left:8px;background:rgba(192,57,43,.05)}
+.cam-it.it-morado{border-left:5px solid #8E44AD;padding-left:8px}
+.aviso-em{text-align:center;font-size:1.08rem;line-height:1.55}.aviso-em .aviso-logo{max-height:72px;max-width:180px;display:block;margin:0 auto 10px}.aviso-em .aviso-txt{text-align:left}
