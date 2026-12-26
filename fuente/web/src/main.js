@@ -952,6 +952,38 @@ function arranqueHTML() {
     <div class="toolbar"><button class="btn ghost sm" type="button" onclick="ocultarArranque()">Ocultar esta lista</button></div></section>`;
 }
 let resumen = null;
+/* =====================================================================
+   Dashboard Control (v0.47.0, 25 dic 2026): tablero en vivo de la rectoría en el Inicio.
+   SOLO LEE. Si una consulta falla, esa cifra sale como «—» y el Inicio sigue igual.
+   ===================================================================== */
+async function prepMirador() {
+  const M = S.mir = { en: Date.now(), adm: null, ml: null, car: null, an: anMat() };
+  const cid = ctx.colegio_id;
+  await Promise.all([
+    all(() => db.from('admisiones').select('id,estado,anio').eq('colegio_id', cid).eq('anio', M.an).order('id')).then(l => { M.adm = l; }, () => {}),
+    (S.k.matricula_anio || 0) === M.an ? all(() => db.from('matricula_linea').select('estudiante_id,confirmada_en').eq('colegio_id', cid).eq('anio', M.an).order('estudiante_id')).then(l => { M.ml = l; }, () => {}) : (M.ml = []),
+    vePagos() ? q(db.rpc('cartera', { p_colegio: cid, p_anio: S.k.anio })).then(l => { M.car = l; }, () => {}) : null,
+  ]);
+}
+function miradorHTML() {
+  const M = S.mir; if (!M || !esRector()) return '';
+  const pre = M.an > S.k.anio, act = S.ests.filter(e => e.estado === 'Activo' && !e.control), pend = S.ests.filter(e => e.estado === 'Pendiente' && !e.control);
+  const porRen = act.filter(e => !(pre && (S.k.matricula_anio || 0) === M.an && esGraduando(e))), ids = new Set((M.ml || []).filter(x => x.confirmada_en).map(x => x.estudiante_id));
+  const ren = porRen.filter(e => ids.has(e.id)).length, adm = M.adm || [], cn = k => adm.filter(a => a.estado === k).length;
+  const nuevos = adm.filter(a => !['No admitida', 'Retirada'].includes(a.estado)).length;
+  const car = M.car || [], pag = car.reduce((a, x) => a + +x.pagado, 0), ven = car.reduce((a, x) => a + +x.saldo_vencido, 0), mora = car.filter(x => +x.saldo_vencido > 0).length;
+  const k = (v, t, d, fn) => `<button type="button" onclick="${fn}"><b class="${/^\$/.test(v) ? 'din' : ''}">${v}</b><span>${t}</span><small>${d}</small></button>`;
+  const f = (t, v, mx, c = '#4A9BE8') => `<div class="mir-f"><span>${esc(t)}</span><div class="mir-r" role="img" aria-label="${esc(t)}: ${v}">${v ? `<i style="width:${v / mx * 100}%;background:${c}"></i>` : ''}</div><b>${v}</b></div>`;
+  const et = [['Solicitudes', cn('Recibida')], ['Entrevista', cn('Entrevista')], ['Admitidos', cn('Admitida')], ['Matriculados', cn('Matriculada')]], mE = Math.max(1, ...et.map(x => x[1]));
+  const cur = S.grupos.slice().sort((a, b) => a.grado - b.grado || String(a.nombre).localeCompare(String(b.nombre), 'es')).map(g => [g.nombre, act.filter(e => e.grupo_id === g.id).length]).filter(x => x[1]), mC = Math.max(1, ...cur.map(x => x[1]));
+  return `<section class="mir" aria-label="Dashboard Control"><div class="mir-c"><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13c5-5 8-3 13 3 5-6 8-8 13-3-5 0-8 2-10 6l-3 5-3-5c-2-4-5-6-10-6z"/></svg><div><strong>Dashboard Control</strong><small>Matrículas ${M.an} · ${esc(S.k.nombre)}</small></div><span class="mir-h">En vivo · ${new Date(M.en).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}</span></div><div class="mir-b">
+    <div class="mir-k">${k(nf(act.length), `Matriculados ${S.k.anio}`, pend.length ? `${pend.length} antiguos por matricular` : 'Estudiantes activos', "go('estudiantes')")}
+      ${pre ? k(M.ml ? nf(ren) : '—', `Renovados para ${M.an}`, `De ${porRen.length} antiguos`, "go('matriculas')") : ''}
+      ${k(M.adm ? nf(nuevos) : '—', `Nuevos para ${M.an}`, M.adm ? `${cn('Recibida')} por revisar` : 'No se pudo leer', "sel.amt='sol';go('admisiones')")}
+      ${vePagos() ? k(M.car ? cop(pag) : '—', `Recaudado ${S.k.anio}`, 'Matrículas y pensiones', "go('pagos')") + k(M.car ? cop(ven) : '—', 'Saldo vencido', M.car ? pl(mora, 'estudiante en mora', 'estudiantes en mora') : 'No se pudo leer', "go('pagos')") : ''}</div>
+    <div class="mir-g"><div><h4>Estudiantes nuevos por etapa</h4>${M.adm ? et.map(([t, v]) => f(t, v, mE)).join('') : '<p class="mir-o">No se pudo leer en este momento.</p>'}</div>
+      <div><h4>Matriculados por curso, ${S.k.anio}</h4>${cur.length ? cur.map(([t, v]) => f(t, v, mC, '#1866B0')).join('') : '<p class="mir-o">Todavía no hay estudiantes activos en los cursos.</p>'}</div></div></div></section>`;
+}
 async function prepInicio() {
   resumen = null;
   if (veAdm() && S.k?.admisiones_abiertas) q(db.from('admisiones').select('id').eq('colegio_id', ctx.colegio_id).eq('estado', 'Recibida')).then(l => { if (S.admNuevas !== l.length) { S.admNuevas = l.length; if (view === 'inicio') render(); } }, () => {});
@@ -964,6 +996,7 @@ async function prepInicio() {
     S.susc = await q(db.rpc('mi_suscripcion', { p_colegio: ctx.colegio_id })).catch(() => null);
     await cargarCumples();
     if (esRector() && !S.k.demo && !arranqueOculto()) await prepArranque().catch(() => {});
+    if (esRector()) await prepMirador().catch(e => console.error(e));
   }
   if (isDoc()) { for (const g of gruposVis()) await cargarGrupo(g.id); }
   if (isFam()) { const e = est(propio()); if (e) await cargarGrupo(e.grupo_id).catch(() => {}); await prepCampusInicio(); }
@@ -990,7 +1023,7 @@ function vInicio() {
   if (isFam() && !alDia()) return hola(`${saludo()}, ${esc(primero(ctx.nombre))}`, esc(S.k.nombre)) + avisoRestringido() + redesHTML();
   if (isDir()) {
     const r = resumen || {}; const pct = r.esperadas ? Math.round(r.registradas / r.esperadas * 100) : 0;
-    return hola(`${saludo()}, ${esc(primero(ctx.nombre))}`, `${esc(S.k.nombre)}. Año lectivo ${S.k.anio}, periodo ${pa} en curso.`) + avisoPeriodoInicio() + avisoSinPlan() +
+    return hola(`${saludo()}, ${esc(primero(ctx.nombre))}`, `${esc(S.k.nombre)}. Año lectivo ${S.k.anio}, periodo ${pa} en curso.`) + miradorHTML() + avisoPeriodoInicio() + avisoSinPlan() +
       (veAdm() ? `<button class="mat-ini" type="button" onclick="go('matriculas')"><span class="mat-ico" aria-hidden="true">📋</span><span><strong>Matrículas ${anMat()}</strong><small>Antiguos, nuevos, costos, contratos y cierre de año</small></span><span aria-hidden="true">›</span></button>` : '') +
       `<div class="stats">
         <div class="stat"><div class="n">${nf(r.activos ?? 0)}</div><div class="l">Estudiantes activos</div></div>
